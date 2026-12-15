@@ -1,0 +1,18 @@
+{
+  "heritage.hearth_and_heritage.tier": "[Tier %s]",
+  "heritage.hearth_and_heritage.tier.ascended": "[Ascended]",
+  "heritage.hearth_and_heritage.none": "—",
+  "heritage.hearth_and_heritage.tier.none": "[—]",
+  "gui.hearth_and_heritage.heritage_button": "Heritage",
+  "heritage.hearth_and_heritage.artifice": "Artifice",
+  "key.hearth_and_heritage.activate_ability": "Activate Ability",
+  "key.category.hearth_and_heritage.hearth_and_heritage": "Hearth & Heritage",
+  "heritage.hearth_and_heritage.operator": "Operator",
+  "gui.hearth_and_heritage.operator_subtitle": "Operator %s",
+  "gui.hearth_and_heritage.choose_heritage.tooltip": "Use the %s heritage",
+  "gui.hearth_and_heritage.change_heritage": "Change Heritage",
+  "gui.hearth_and_heritage.change_heritage.tooltip": "Go back to the Operator heritage menu and choose a different heritage",
+  "subtitles.hearth_and_heritage.compass.teleport": "Teleports",
+  "subtitles.hearth_and_heritage.compass.deactivate": "Compass deactivates",
+  "subtitles.hearth_and_heritage.compass.activate": "Compass activates"
+}

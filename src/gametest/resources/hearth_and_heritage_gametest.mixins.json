@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"remap": false,
+	"package": "dev.g1ee.hearthandheritage.heritage.artifice.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"ArtificeOwnershipTestMixin",
+		"ForeignGameModeCaptureMixin",
+		"ForeignPlayerCaptureMixin",
+		"OverlayMessageCaptureMixin",
+		"SoundCaptureTestMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

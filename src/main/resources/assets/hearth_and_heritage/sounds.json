@@ -1,0 +1,22 @@
+{
+	"compass.teleport": {
+		"sounds": [
+			"hearth_and_heritage:compass/teleport1",
+			"hearth_and_heritage:compass/teleport2",
+			"hearth_and_heritage:compass/teleport3"
+		],
+		"subtitle": "subtitles.hearth_and_heritage.compass.teleport"
+	},
+	"compass.deactivate": {
+		"sounds": [
+			"hearth_and_heritage:compass/deactivate"
+		],
+		"subtitle": "subtitles.hearth_and_heritage.compass.deactivate"
+	},
+	"compass.activate": {
+		"sounds": [
+			"hearth_and_heritage:compass/activate"
+		],
+		"subtitle": "subtitles.hearth_and_heritage.compass.activate"
+	}
+}

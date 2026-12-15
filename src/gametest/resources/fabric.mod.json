@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "hearth_and_heritage_gametest",
+  "version": "1.0.0",
+  "name": "Hearth & Heritage GameTests",
+  "environment": "*",
+  "mixins": [
+    "hearth_and_heritage_gametest.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "dev.g1ee.hhtest.fakedisarm.FakeDisarmMod",
+      "dev.g1ee.hhtest.dummymod.DummyMod"
+    ],
+    "fabric-gametest": [
+      "dev.g1ee.hearthandheritage.heritage.artifice.ArtificeGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.OperatorGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.LogicalHandGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.TridentGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.UseItemGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.ModdedItemGameTests",
+			"dev.g1ee.hearthandheritage.heritage.artifice.BigStackRegenGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.CompassGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.VanillaPaysGameTests",
+      "dev.g1ee.hearthandheritage.heritage.artifice.ForeignHookGameTests"
+    ]
+  },
+  "depends": {
+    "hearth_and_heritage": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

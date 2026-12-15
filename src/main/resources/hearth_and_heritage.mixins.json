@@ -1,0 +1,39 @@
+{
+	"required": true,
+	"package": "dev.g1ee.hearthandheritage.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"AbstractArrowMixin",
+		"AbstractContainerMenuMixin",
+		"BlockStateBaseMixin",
+		"ChunkMapMixin",
+		"EntityMixin",
+		"EntitySelectorOptionsMixin",
+		"EquippableMixin",
+		"HoverEventShowItemMixin",
+		"InventoryMenuMixin",
+		"InventoryMixin",
+		"ItemCommandsMixin",
+		"ItemStackMixin",
+		"ItemUtilsMixin",
+		"LivingEntityAccessor",
+		"LivingEntityMixin",
+		"NbtPredicateMixin",
+		"PlayerListMixin",
+		"PlayerMixin",
+		"ServerEntityMixin",
+		"ServerGamePacketListenerImplMixin",
+		"ServerLevelMixin",
+		"ServerPlayerGameModeMixin",
+		"ThrowableItemProjectileMixin",
+		"ThrownTridentMixin",
+		"view.AbstractContainerMenuViewMixin",
+		"view.InventoryViewMixin",
+		"view.ItemEntityViewMixin",
+		"view.SimpleContainerViewMixin",
+		"view.SlotViewMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

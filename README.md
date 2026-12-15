@@ -1,9 +1,9 @@
 # Hearth & Heritage
 
-A Minecraft Fabric mod for Minecraft 26.3.
+A Minecraft Fabric mod for Minecraft 26.2.
 
 - **Mod ID:** `hearth_and_heritage`
-- **Version:** 26.3-0.1.0
+- **Version:** 26.2-0.1.0
 - **Author:** g1ee
 - **Loader:** Fabric
 
