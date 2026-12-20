@@ -6,7 +6,6 @@
 		"AbstractArrowMixin",
 		"AbstractContainerMenuMixin",
 		"BlockStateBaseMixin",
-		"ChunkMapMixin",
 		"EntityMixin",
 		"EntitySelectorOptionsMixin",
 		"EquippableMixin",

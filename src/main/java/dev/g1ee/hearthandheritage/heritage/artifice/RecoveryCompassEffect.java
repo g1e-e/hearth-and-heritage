@@ -289,6 +289,20 @@ final class RecoveryCompassEffect implements ArtificeItemEffect {
 		}
 	}
 
+	/**
+	 * The block under the crosshair within block interaction range (the client's crosshair result when it
+	 * is sane, else a server raycast), or null when the crosshair is on an entity or nothing. Used by the
+	 * beacon.
+	 */
+	static @Nullable BlockHitResult lookedAtBlock(ServerPlayer player, ArtificeLook look) {
+		HitResult client = clientHit(player, look);
+		if (client != null) {
+			return client instanceof BlockHitResult blockHit && client.getType() == HitResult.Type.BLOCK ? blockHit : null;
+		}
+		BlockHitResult hit = clipBlocks(player, look, blockRange(player));
+		return hit.getType() == HitResult.Type.BLOCK ? hit : null;
+	}
+
 	/** What a left click selects: the nearer of the looked-at entity and block, like vanilla picking. */
 	static @Nullable HitResult pick(ServerPlayer player, ArtificeLook look) {
 		HitResult client = clientHit(player, look);

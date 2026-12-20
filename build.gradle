@@ -1,12 +1,6 @@
 plugins {
-	id 'java-library'
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
-	id 'net.neoforged.moddev' version "${moddev_version}"
-	id 'idea'
-}
-
-tasks.named('wrapper', Wrapper).configure {
-	distributionType = Wrapper.DistributionType.BIN
 }
 
 version = project.version
@@ -16,87 +10,63 @@ base {
 	archivesName = project.name
 }
 
-// Mojang ships Java 25 with 26.1.2.
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+repositories {
+	// Loom adds the repositories for Minecraft, Fabric Loader and Fabric API.
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"hearth_and_heritage" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+// The GameTests in src/gametest are not part of this build (not compiled, not run).
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = 'UTF-8'
+	it.options.release = 25
+}
 
 java {
 	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
-
-neoForge {
-	version = project.neo_version
-
-	runs {
-		client {
-			client()
-		}
-		server {
-			server()
-			programArgument '--nogui'
-		}
-		configureEach {
-			systemProperty 'forge.logging.markers', 'REGISTRIES'
-			logLevel = org.slf4j.event.Level.DEBUG
-		}
-	}
-
-	mods {
-		"${mod_id}" {
-			sourceSet(sourceSets.main)
-		}
-	}
-}
-
-// Dependencies that are present for runtime testing but stay optional for users (not published).
-configurations {
-	runtimeClasspath.extendsFrom localRuntime
-}
-
-// The old Fabric GameTests in src/gametest are not part of the NeoForge build (not compiled, not run).
-
-var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
-	var replaceProperties = [
-			minecraft_version      : minecraft_version,
-			minecraft_version_range: minecraft_version_range,
-			neo_version            : neo_version,
-			neo_version_range      : neo_version_range,
-			mod_id                 : mod_id,
-			mod_name               : mod_name,
-			mod_license            : mod_license,
-			mod_version            : project.version,
-	]
-	inputs.properties replaceProperties
-	expand replaceProperties
-	from "src/main/templates"
-	into "build/generated/sources/modMetadata"
-}
-sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
 
 jar {
 	def projectName = project.name
 	inputs.property "projectName", projectName
+
 	from("LICENSE") {
 		rename { "${it}_$projectName" }
 	}
 }
 
-tasks.withType(JavaCompile).configureEach {
-	options.encoding = 'UTF-8'
-	options.release = 25
-}
-
 publishing {
 	publications {
-		register('mavenJava', MavenPublication) {
+		create("mavenJava", MavenPublication) {
 			from components.java
 		}
-	}
-}
-
-idea {
-	module {
-		downloadSources = true
-		downloadJavadoc = true
 	}
 }

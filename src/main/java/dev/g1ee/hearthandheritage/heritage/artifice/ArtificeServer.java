@@ -15,14 +15,16 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
-import net.neoforged.neoforge.event.level.ChunkEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -64,32 +66,19 @@ public final class ArtificeServer {
 		Net.clientbound(HeritageSyncPayload.TYPE, HeritageSyncPayload.CODEC);
 		Net.clientbound(CompassSelectionPayload.TYPE, CompassSelectionPayload.CODEC);
 		ArtificeItemEffects.bootstrap();
+		BeaconServer.init();
+		BeaconSettings.init();
 
 		Net.serverbound(ArtificeTogglePayload.TYPE, ArtificeTogglePayload.CODEC, (payload, player) -> onToggle(player, payload.active()));
 		Net.serverbound(ArtificeSelectPayload.TYPE, ArtificeSelectPayload.CODEC, (payload, player) -> onSelect(player, payload.slot()));
 		Net.serverbound(ArtificeEffectPayload.TYPE, ArtificeEffectPayload.CODEC, (payload, player) -> onEffect(player, payload, true));
 		Net.serverbound(ArtificeCameraPayload.TYPE, ArtificeCameraPayload.CODEC, ArtificeServer::onCameraPayload);
 
-		var bus = NeoForge.EVENT_BUS;
-		bus.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
-			if (event.getEntity() instanceof ServerPlayer player) {
-				effectsJoin(player);
-			}
-		});
-		bus.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
-			if (event.getEntity() instanceof ServerPlayer player) {
-				onJoin(player);
-			}
-		});
-		bus.addListener((PlayerEvent.Clone event) -> {
-			if (event.getOriginal() instanceof ServerPlayer oldPlayer && event.getEntity() instanceof ServerPlayer newPlayer) {
-				onCopy(oldPlayer, newPlayer, !event.isWasDeath());
-			}
-		});
-		bus.addListener((PlayerEvent.PlayerRespawnEvent event) -> {
-			if (!(event.getEntity() instanceof ServerPlayer newPlayer)) {
-				return;
-			}
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> effectsJoin(player));
+
+		ServerPlayerEvents.JOIN.register(ArtificeServer::onJoin);
+		ServerPlayerEvents.COPY_FROM.register(ArtificeServer::onCopy);
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			ArtificeVault respawned = vault(newPlayer);
 			if (respawned != null) {
 				respawned.relocateOverflow(newPlayer);
@@ -98,35 +87,20 @@ public final class ArtificeServer {
 			effectsJoin(newPlayer);
 		});
 		// End of every server tick, in the same order as before.
-		bus.addListener((ServerTickEvent.Post event) -> endServerTick(event.getServer()));
-		// Beacon auto-block: instant hits are cancelled when they land (recovery compass death save: LivingEntityMixin).
-		bus.addListener((LivingIncomingDamageEvent event) -> {
-			if (!BeaconGuard.allowDamage(event.getEntity(), event.getSource(), event.getAmount())) {
-				event.setCanceled(true);
-			}
-		});
-		bus.addListener((ChunkEvent.Unload event) -> {
-			if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk chunk) {
+		ServerTickEvents.END_SERVER_TICK.register(ArtificeServer::endServerTick);
+		// Recovery compass: death save (cancels the death, before totems).
+		ServerLivingEntityEvents.ALLOW_DEATH.register(ArtificeServer::allowDeath);
+		// Line abilities: a chunk leaving full status or unloading gets its temporary blocks restored.
+		ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE.register((level, chunk, oldStatus, newStatus) -> {
+			if (newStatus == FullChunkStatus.INACCESSIBLE) {
 				ArtificeLineAbility.onChunkGone(level, chunk);
 			}
 		});
-		bus.addListener((ServerStoppingEvent event) -> {
-			ArtificeLineAbility.restoreAll();
-			BeaconGuard.clearPillars();
-		});
-		bus.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
-			if (event.getEntity() instanceof ServerPlayer player) {
-				ArtificeLineAbility.forget(player);
-				BeaconGuard.forget(player);
-			}
-		});
-		// Temporary line/pillar blocks are unbreakable (server side; the client gets the block back).
-		bus.addListener((BreakBlockEvent event) -> {
-			if (event.getLevel() instanceof ServerLevel level && ArtificeLineAbility.isTemporary(level, event.getPos())) {
-				event.setCanceled(true);
-				event.setNotifyClient(true);
-			}
-		});
+		ServerChunkEvents.CHUNK_UNLOAD.register(ArtificeLineAbility::onChunkGone);
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> ArtificeLineAbility.restoreAll());
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> ArtificeLineAbility.forget(handler.player));
+		// Temporary line blocks are unbreakable (server side; the client gets the block back).
+		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> !ArtificeLineAbility.isTemporary(level, pos));
 	}
 
 	private static void endServerTick(MinecraftServer server) {
@@ -146,16 +120,14 @@ public final class ArtificeServer {
 		RecoveryCompassEffect.flushTeleportSounds(server);
 		// Recovery compass: 60 second death-save cooldown.
 		RecoveryCompassEffect.tickCooldowns(server);
-		// Line abilities (creaking heart, beacon): movement, temporary blocks and their cleanup.
+		// Line abilities: movement, temporary blocks and their cleanup.
 		ArtificeLineAbility.tick(server);
-		// Beacon auto-block: projectile prediction each tick.
-		BeaconGuard.tick(server);
 		CURRENT_TICK_END = server.getTickCount();
 	}
 
 	/**
-	 * LivingEntityMixin: a living entity took fatal damage, before totems. False = the recovery compass
-	 * saved the player (the death is cancelled), as Fabric's ALLOW_DEATH did.
+	 * ServerLivingEntityEvents.ALLOW_DEATH: a living entity took fatal damage, before totems. False = the
+	 * recovery compass saved the player (the death is cancelled).
 	 */
 	public static boolean allowDeath(LivingEntity entity, DamageSource source, float amount) {
 		return RecoveryCompassEffect.allowDeath(entity, source, amount);
@@ -169,11 +141,6 @@ public final class ArtificeServer {
 	/** BlockStateMixin: true = this upper half survives (its lower half is a temporary block). */
 	public static boolean keepsSurviving(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
 		return ArtificeLineAbility.keepsSurviving(state, level, pos);
-	}
-
-	/** Chunk leaving full status (ChunkMapMixin): restore its temporary blocks. */
-	public static void onChunkInaccessible(ServerLevel level, LevelChunk chunk) {
-		ArtificeLineAbility.onChunkGone(level, chunk);
 	}
 
 	private static void onCameraPayload(ArtificeCameraPayload payload, ServerPlayer player) {
@@ -253,6 +220,32 @@ public final class ArtificeServer {
 		if (stored != null) {
 			Artifice.regenTick(player, stored);
 		}
+	}
+
+	/** Whether the player's stored Artifice vault holds {@code item} in any slot (raw stored data, no access check). */
+	static boolean vaultHolds(ServerPlayer player, net.minecraft.world.item.Item item) {
+		ArtificeVault stored = VAULT.get(player);
+		if (stored == null) {
+			return false;
+		}
+		for (int i = 0; i < ArtificeVault.SIZE; i++) {
+			if (stored.get(i).is(item)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether the player may use Artifice and the SELECTED Artifice slot (active or not) holds {@code item}. */
+	static boolean selectedHolds(ServerPlayer player, net.minecraft.world.item.Item item) {
+		ArtificeVault vault = vault(player);
+		return vault != null && vault.get(vault.selected).is(item);
+	}
+
+	/** Whether Artifice is on for the player and the selected Artifice stack's effect is {@code effect}. */
+	static boolean activeEffect(ServerPlayer player, Class<? extends ArtificeItemEffect> effect) {
+		ArtificeVault vault = vault(player);
+		return vault != null && vault.active && effect.isInstance(ArtificeItemEffects.get(vault.get(vault.selected)));
 	}
 
 	static boolean hasArtifice(ServerPlayer player) {
@@ -368,7 +361,7 @@ public final class ArtificeServer {
 	}
 
 	private static void onCopy(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive) {
-		// NeoForge copies the vault (copyOnDeath). Re-copy defensively in case another mod
+		// Fabric copies the vault (copyOnDeath). Re-copy defensively in case another mod
 		// changes the order, then reset the per-entity state for the new player entity.
 		ArtificeVault oldVault = VAULT.get(oldPlayer);
 		if (oldVault != null && VAULT.get(newPlayer) == null) {

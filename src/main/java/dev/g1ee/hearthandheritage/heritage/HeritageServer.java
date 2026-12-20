@@ -5,11 +5,10 @@ import dev.g1ee.hearthandheritage.heritage.artifice.ArtificeServer;
 import dev.g1ee.hearthandheritage.network.HeritageChoosePayload;
 import dev.g1ee.hearthandheritage.platform.Net;
 import dev.g1ee.hearthandheritage.platform.PlayerData;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
@@ -63,20 +62,13 @@ public final class HeritageServer {
 		}
 		initialized = true;
 		Net.serverbound(HeritageChoosePayload.TYPE, HeritageChoosePayload.CODEC, (payload, player) -> onChoose(player, payload.heritage().orElse(null)));
-		// Registered after ArtificeServer's login listener (same priority: listeners run in registration order).
-		NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
-			if (event.getEntity() instanceof ServerPlayer player) {
-				JOINED.add(player);
-				refresh(player, true);
-			}
+		// Registered after ArtificeServer's join listener (callbacks run in registration order).
+		ServerPlayerEvents.JOIN.register(player -> {
+			JOINED.add(player);
+			refresh(player, true);
 		});
-		NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
-			if (event.getOriginal() instanceof ServerPlayer oldPlayer && event.getEntity() instanceof ServerPlayer newPlayer) {
-				onCopy(oldPlayer, newPlayer, !event.isWasDeath());
-			}
-		});
-		NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> {
-			var server = event.getServer();
+		ServerPlayerEvents.COPY_FROM.register(HeritageServer::onCopy);
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % RECHECK_INTERVAL == 0) {
 				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 					refresh(player, false);
@@ -187,7 +179,7 @@ public final class HeritageServer {
 	}
 
 	private static void onCopy(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive) {
-		// NeoForge copies both attachments (copyOnDeath); re-copy defensively in case of listener order.
+		// Fabric copies both attachments (copyOnDeath); re-copy defensively in case of listener order.
 		JOINED.add(newPlayer);
 		Identifier heritage = HERITAGE.get(oldPlayer);
 		if (heritage != null && !HERITAGE.has(newPlayer)) {
@@ -228,7 +220,7 @@ public final class HeritageServer {
 	// --- development-only test hooks -------------------------------------------------------------
 
 	private static void requireDevelopment() {
-		if (FMLEnvironment.isProduction()) {
+		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
 			throw new IllegalStateException("Heritage test hooks are only available in a development environment");
 		}
 	}

@@ -1,0 +1,37 @@
+{
+	"schemaVersion": 1,
+	"id": "hearth_and_heritage",
+	"version": "${version}",
+	"name": "Hearth & Heritage",
+	"description": "Hearth & Heritage.",
+	"authors": [
+		"g1ee"
+	],
+	"contact": {
+		"sources": "https://github.com/g1e-e/hearth-and-heritage"
+	},
+	"license": "All Rights Reserved",
+	"icon": "assets/hearth_and_heritage/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.g1ee.hearthandheritage.HearthAndHeritage"
+		],
+		"client": [
+			"dev.g1ee.hearthandheritage.client.HearthAndHeritageClient"
+		]
+	},
+	"mixins": [
+		"hearth_and_heritage.mixins.json",
+		{
+			"config": "hearth_and_heritage.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.1.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

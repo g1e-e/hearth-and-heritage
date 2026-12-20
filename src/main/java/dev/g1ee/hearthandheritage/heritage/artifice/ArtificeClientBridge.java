@@ -23,4 +23,7 @@ public interface ArtificeClientBridge {
 
 	/** Whether the Artifice menu slots should currently be visible/clickable for {@code player}. */
 	boolean slotsVisible(Player player);
+
+	/** A copy of one of the local player's orbiting ITEMS (payment for Artifice consumables), or EMPTY when there is none. */
+	ItemStack peekItemOrbiter();
 }

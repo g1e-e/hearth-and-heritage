@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.client.mixin;
 
 import dev.g1ee.hearthandheritage.client.artifice.ArtificeHotbar;
 import dev.g1ee.hearthandheritage.client.artifice.ClientArtifice;
+import dev.g1ee.hearthandheritage.client.artifice.ClientBeaconSettings;
 import dev.g1ee.hearthandheritage.client.gui.ArtificePanel;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanel;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
@@ -9,6 +10,7 @@ import dev.g1ee.hearthandheritage.client.gui.HeritageToggleButton;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenPosition;
@@ -46,6 +48,8 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 	/** Toggle button offset inside the inventory: just right of the recipe book button (which is at leftPos + 104). */
 	@Unique
 	private static final int HEARTH_AND_HERITAGE$BUTTON_X = 128;
+	@Unique
+	private static final int HEARTH_AND_HERITAGE$BEACON_BUTTON_W = 100;
 
 	@Unique
 	private @Nullable HeritagePanel hearthAndHeritage$panel;
@@ -55,6 +59,11 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 	private @Nullable HeritageToggleButton hearthAndHeritage$toggle;
 	@Unique
 	private @Nullable AbstractWidget hearthAndHeritage$recipeButton;
+	/** Beacon toggles, under the Artifice slot panel; shown only while the beacon is the selected Artifice item. */
+	@Unique
+	private @Nullable Button hearthAndHeritage$destructionButton;
+	@Unique
+	private @Nullable Button hearthAndHeritage$pickUpButton;
 
 	private InventoryScreenMixin(InventoryMenu menu, RecipeBookComponent<?> book, Inventory inventory, Component title) {
 		super(menu, book, inventory, title);
@@ -95,6 +104,10 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 			ClientHeritageHud.setPanelOpen(!ClientHeritageHud.isPanelOpen());
 			hearthAndHeritage$relayout(true);
 		}));
+		hearthAndHeritage$destructionButton = this.addRenderableWidget(Button.builder(Component.empty(), b -> ClientBeaconSettings.toggleDestruction())
+				.bounds(0, 0, HEARTH_AND_HERITAGE$BEACON_BUTTON_W, 20).build());
+		hearthAndHeritage$pickUpButton = this.addRenderableWidget(Button.builder(Component.empty(), b -> ClientBeaconSettings.togglePickUpItems())
+				.bounds(0, 0, HEARTH_AND_HERITAGE$BEACON_BUTTON_W, 20).build());
 		hearthAndHeritage$relayout(false);
 	}
 
@@ -108,6 +121,29 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 			hearthAndHeritage$artificePanel.extractBackgroundLayer(graphics);
 			hearthAndHeritage$layoutArtificeSlots();
 		}
+		hearthAndHeritage$updateBeaconButtons();
+	}
+
+	/** Labels, visibility (only while the beacon is the selected Artifice item) and position of the beacon toggles. */
+	@Unique
+	private void hearthAndHeritage$updateBeaconButtons() {
+		if (hearthAndHeritage$destructionButton == null || hearthAndHeritage$pickUpButton == null || hearthAndHeritage$artificePanel == null) {
+			return;
+		}
+		boolean show = hearthAndHeritage$artificePanel.isVisible() && ClientBeaconSettings.beaconSelected();
+		hearthAndHeritage$destructionButton.visible = show;
+		hearthAndHeritage$destructionButton.active = show;
+		hearthAndHeritage$pickUpButton.visible = show;
+		hearthAndHeritage$pickUpButton.active = show;
+		hearthAndHeritage$destructionButton.setMessage(Component.translatable(ClientBeaconSettings.destruction()
+				? "gui.hearth_and_heritage.destruction_on" : "gui.hearth_and_heritage.destruction_off"));
+		hearthAndHeritage$pickUpButton.setMessage(Component.translatable(ClientBeaconSettings.pickUpItems()
+				? "gui.hearth_and_heritage.pick_up_items_on" : "gui.hearth_and_heritage.pick_up_items_off"));
+		// Directly under the Artifice slot panel, left edge aligned with it (kept on screen).
+		int x = Math.max(0, Math.min(hearthAndHeritage$artificePanel.getX(), this.width - HEARTH_AND_HERITAGE$BEACON_BUTTON_W));
+		int y = hearthAndHeritage$artificePanel.getY() + ArtificePanel.HEIGHT + 2;
+		hearthAndHeritage$destructionButton.setPosition(x, y);
+		hearthAndHeritage$pickUpButton.setPosition(x, y + 22);
 	}
 
 	@Inject(method = "onRecipeBookButtonClick", at = @At("TAIL"))
@@ -213,6 +249,7 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 			hearthAndHeritage$recipeButton.setPosition(pos.x(), pos.y());
 		}
 		hearthAndHeritage$toggle.setPosition(left + HEARTH_AND_HERITAGE$BUTTON_X, this.height / 2 - 22);
+		hearthAndHeritage$updateBeaconButtons();
 	}
 
 	/** Place the Artifice menu slots over the Artifice panel's slot column. */

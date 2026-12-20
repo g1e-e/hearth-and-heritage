@@ -13,9 +13,11 @@
 		"EffectsInInventoryMixin",
 		"ImageButtonAccessor",
 		"InventoryScreenMixin",
+		"LivingEntityRendererTorsoMixin",
 		"ItemInHandRendererMixin",
 		"MinecraftMixin",
 		"MultiPlayerGameModeMixin",
+		"PlayerModelTorsoMixin",
 		"SlotAccessor",
 		"ThrownTridentRendererMixin"
 	],

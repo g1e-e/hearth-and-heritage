@@ -17,14 +17,12 @@ import dev.g1ee.hearthandheritage.network.HeritageChoosePayload;
 import dev.g1ee.hearthandheritage.network.HeritageSyncPayload;
 import dev.g1ee.hearthandheritage.client.heritage.HeritageHudButton;
 import dev.g1ee.hearthandheritage.client.platform.ClientNet;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
-import net.neoforged.neoforge.common.NeoForge;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -47,7 +45,7 @@ import java.util.Optional;
  */
 public final class ClientArtifice implements ArtificeClientBridge {
 	private static final ClientArtifice INSTANCE = new ClientArtifice();
-	public static final KeyMapping.Category CATEGORY = new KeyMapping.Category(HearthAndHeritage.id("hearth_and_heritage"));
+	public static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(HearthAndHeritage.id("hearth_and_heritage"));
 
 	private static @Nullable KeyMapping activateAbility;
 	private static @Nullable Identifier heritageId;
@@ -66,39 +64,35 @@ public final class ClientArtifice implements ArtificeClientBridge {
 	private ClientArtifice() {
 	}
 
-	public static void init(IEventBus modBus) {
+	public static void init() {
 		Artifice.registerClientBridge(INSTANCE);
-		activateAbility = new KeyMapping(
-				"key.hearth_and_heritage.activate_ability", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, CATEGORY);
-		modBus.addListener((RegisterKeyMappingsEvent event) -> {
-			event.registerCategory(CATEGORY);
-			event.register(activateAbility);
-		});
+		activateAbility = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.hearth_and_heritage.activate_ability", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, CATEGORY));
 
 		ClientNet.receiver(HeritageSyncPayload.TYPE, ClientArtifice::apply);
-		NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> reset());
-		NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			KeyMapping key = activateAbility;
 			while (key != null && key.consumeClick()) {
 				onActivateAbility();
 			}
 		});
-		// Hotbar scrolling (no screen open, not spectating) moves the Artifice selection instead.
-		NeoForge.EVENT_BUS.addListener((InputEvent.MouseScrollingEvent event) -> {
-			Minecraft minecraft = Minecraft.getInstance();
-			if (!artifice || !active || minecraft.player == null || minecraft.player.isSpectator() || minecraft.screen != null) {
-				return;
+		ClientHotbarScrollEvents.ALLOW.register((inventory, currentSlot, newSlot, x, y) -> {
+			if (!artifice || !active) {
+				return true;
 			}
-			// Same wheel value vanilla uses for the hotbar (selection moves by -wheel).
-			int wheel = event.getAccumulatedScrollY() == 0 ? -event.getAccumulatedScrollX() : event.getAccumulatedScrollY();
-			int delta = -wheel;
+			int delta = newSlot - currentSlot;
+			if (delta > 4) {
+				delta -= 9;
+			} else if (delta < -4) {
+				delta += 9;
+			}
 			if (delta != 0) {
 				select(Math.floorMod(selected + Integer.signum(delta), ArtificeSlot.COUNT));
 			}
-			event.setCanceled(true); // the vanilla hotbar selection stays put
+			return false; // the vanilla hotbar selection stays put
 		});
-		modBus.addListener((RegisterGuiLayersEvent event) ->
-				event.registerAbove(VanillaGuiLayers.HOTBAR, HearthAndHeritage.id("artifice_hotbar"), ArtificeHud::extract));
+		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, HearthAndHeritage.id("artifice_hotbar"), ArtificeHud::extract);
 	}
 
 	// --- state ---------------------------------------------------------------------------------
@@ -182,6 +176,12 @@ public final class ClientArtifice implements ArtificeClientBridge {
 		selected = 0;
 		Arrays.fill(ITEMS, ItemStack.EMPTY);
 		ClientHeritageHud.clear();
+	}
+
+	@Override
+	public ItemStack peekItemOrbiter() {
+		Minecraft minecraft = Minecraft.getInstance();
+		return minecraft.player == null ? ItemStack.EMPTY : ClientBeaconOrbits.firstItemOrbiter(minecraft.player.getId());
 	}
 
 	public static boolean isLocalOwner() {

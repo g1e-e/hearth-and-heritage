@@ -1,6 +1,6 @@
 package dev.g1ee.hearthandheritage.heritage.artifice;
 
-import net.neoforged.neoforge.common.util.FakePlayer;
+import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.Nullable;
 

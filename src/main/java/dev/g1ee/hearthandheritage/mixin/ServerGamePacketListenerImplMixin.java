@@ -8,8 +8,6 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -87,12 +85,11 @@ abstract class ServerGamePacketListenerImplMixin {
 	}
 
 	/** F (swap hands) swaps the real hotbar item with the off hand; the Artifice stack never moves. */
-	// NeoForge reads both hands inside its LivingSwapItemsEvent.Hands hook, so the whole hook runs in the visual scope.
-	@WrapOperation(method = "handlePlayerAction", at = @At(value = "INVOKE", target = "Lnet/neoforged/neoforge/common/CommonHooks;onLivingSwapHandItems(Lnet/minecraft/world/entity/LivingEntity;)Lnet/neoforged/neoforge/event/entity/living/LivingSwapItemsEvent$Hands;"))
-	private LivingSwapItemsEvent.Hands hh$swapHandsReal(LivingEntity entity, Operation<LivingSwapItemsEvent.Hands> original) {
+	@WrapOperation(method = "handlePlayerAction", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;", ordinal = 2))
+	private ItemStack hh$swapHandsReal(ServerPlayer player, InteractionHand hand, Operation<ItemStack> original) {
 		Artifice.enterVisual();
 		try {
-			return original.call(entity);
+			return original.call(player, hand);
 		} finally {
 			Artifice.exitVisual();
 		}

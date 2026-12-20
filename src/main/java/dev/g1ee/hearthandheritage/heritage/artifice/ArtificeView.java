@@ -5,7 +5,7 @@ import net.minecraft.util.Unit;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Read-only views of an Artifice stack for other mods' gameplay code (their entities, event
+ * Read-only views of an Artifice stack for other mods' gameplay code (their entities, Fabric event
  * listeners): a copy carrying a transient marker component (never saved, never sent). Changing a
  * view changes nothing, and a view (or any copy of it) cannot be put into the world: item
  * entities, player inventories, equipment slots, menu slots, simple containers and the menu

@@ -8,11 +8,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Takes over this mod's player data saved by the Fabric version (fabric:attachments). */
+/** Takes over this mod's player data saved by the NeoForge version (neoforge:attachments). */
 @Mixin(Entity.class)
 abstract class EntityMixin {
 	@Inject(method = "load", at = @At("TAIL"))
-	private void hh$migrateFabricData(ValueInput input, CallbackInfo ci) {
-		PlayerData.migrateFabric((Entity) (Object) this, input);
+	private void hh$migrateNeoForgeData(ValueInput input, CallbackInfo ci) {
+		PlayerData.migrateNeoForge((Entity) (Object) this, input);
 	}
 }

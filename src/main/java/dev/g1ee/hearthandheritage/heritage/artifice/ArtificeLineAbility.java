@@ -12,6 +12,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -42,27 +43,37 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Shared right-click-hold line ability (creaking heart, beacon), parameterized by the block
- * it places, its damage per block moved and the sound played at each placed block.
+ * Shared right-click-hold line ability, parameterized by a {@link Material} (what each block of the line
+ * is and where it comes from), its damage per block moved and the most blocks per activation.
  * <p>
- * On press the start distance d is the distance from the client's real camera to where its ray hits a
- * block within block interaction range, else the interaction range; the start point is camera + look * d,
- * and the start cell is the hit block itself (replaced), else the cell at the start point.
- * While held, every tick v += {@link #SPEED_STEP} (blocks per tick, v starts at 0), d += v, and the
- * current point is the CURRENT camera + CURRENT look * d (locked to the camera), placing temporary
- * blocks along the voxel line (any block but bedrock/barrier, {@link #maxBlocks} per activation) and damaging
- * living entities within {@link #HIT_RADIUS} of the moved segment once per activation.
- * Placed blocks revert after {@link #LINE_DECAY_TICKS} (also on chunk unload and server stop).
+ * On press a collider ray (non-collidable blocks such as grass, flowers and vines are looked through)
+ * from the client's real camera finds the block looked at within block interaction range. The line starts
+ * where a manually placed block would go: the hit block's position moved one step along the hit face. If
+ * no block is in range, it starts at the cell at the end of the interaction range, at the point camera +
+ * look * range. The camera distance d to the start point is the distance to the hit point (or the range).
+ * While held, every tick v += {@link #SPEED_STEP} (blocks per tick, v starts at 0), d += v, and the line
+ * head tries to move to the CURRENT camera + CURRENT look * d (locked to the camera, but by at most
+ * v + {@link #MAX_LAG} blocks per tick), placing blocks along the voxel path and damaging living entities
+ * within {@link #HIT_RADIUS} of the moved segment once per activation.
+ * <p>
+ * The head never passes through collidable blocks (empty collision shape = treated like air, never an
+ * obstacle). With destruction mode ({@link BeaconSettings}) on it breaks the obstacle and drops its
+ * loot as if mined with the correct plain tool (unbreakable blocks, protected spawn and adventure mode excepted), then goes
+ * on; otherwise, or when it cannot break it, it slides along the surface: each axis it would cross into
+ * a collidable block is dropped from the motion and the others kept. When every axis is blocked the
+ * line stops growing.
  */
 final class ArtificeLineAbility {
 	/** Ticks a right-click line's temporary blocks stay before reverting (20 ticks). */
 	static final int LINE_DECAY_TICKS = 20;
-	/** Ticks a beacon defensive pillar's temporary blocks stay before reverting. */
-	static final int PILLAR_DECAY_TICKS = 10;
 	static final double SPEED_STEP = 0.2;
 	static final double HIT_RADIUS = 0.4;
-	/** At most this many temporary blocks per server tick from each source (one line activation, or one pillar). */
+	/** At most this many blocks per server tick from each activation (FIFO queue for the rest). */
 	static final int MAX_PLACEMENTS_PER_TICK = 2;
+	/** The head lags at most this far (blocks per tick, on top of the speed) behind the camera target. */
+	private static final double MAX_LAG = 1.0;
+	/** The start point is moved this far out of the hit face, so it lies inside the start cell. */
+	private static final double START_NUDGE = 0.001;
 	/** Sampling step for the voxel line (well below one block, so no cell is skipped in practice). */
 	private static final double LINE_SAMPLE = 0.05;
 	/** Ends an activation whose client stopped sending hold updates (lost STOP / connection hiccup). */
@@ -75,17 +86,49 @@ final class ArtificeLineAbility {
 	private static final Map<UUID, Run> RUNS = new HashMap<>();
 	private static final Map<Key, Temp> TEMPS = new HashMap<>();
 
-	private final Block block;
+	/** What a line is made of. */
+	interface Material {
+		enum Result {
+			/** A block was (or will be) placed in the cell. */
+			PLACED,
+			/** This cell got nothing (blocked, protected, ...); the line goes on. */
+			SKIPPED,
+			/** No material left: the line stops. */
+			EXHAUSTED
+		}
+
+		/** Whether the player still has material for at least one more block. */
+		boolean hasMore(ServerPlayer player);
+
+		/** Places (or starts placing) one block of the line in {@code cell}, consuming material. */
+		Result place(ServerLevel level, ServerPlayer player, BlockPos cell);
+	}
+
+	/** The classic material: copies of one block, temporary (reverting after {@link #LINE_DECAY_TICKS}). */
+	private record TempMaterial(Block block, SoundEvent placeSound) implements Material {
+		@Override
+		public boolean hasMore(ServerPlayer player) {
+			return true;
+		}
+
+		@Override
+		public Result place(ServerLevel level, ServerPlayer player, BlockPos cell) {
+			return placeTemp(level, player, cell, this.block.defaultBlockState(), this.placeSound, LINE_DECAY_TICKS) ? Result.PLACED : Result.SKIPPED;
+		}
+	}
+
+	private final Material material;
 	private final float damagePerBlock;
-	/** Played at each placed block, audible to nearby players. */
-	private final SoundEvent placeSound;
-	/** Most temporary blocks per activation of this line. */
+	/** Most blocks per activation of this line. */
 	private final int maxBlocks;
 
 	ArtificeLineAbility(Block block, float damagePerBlock, SoundEvent placeSound, int maxBlocks) {
-		this.block = block;
+		this(new TempMaterial(block, placeSound), damagePerBlock, maxBlocks);
+	}
+
+	ArtificeLineAbility(Material material, float damagePerBlock, int maxBlocks) {
+		this.material = material;
 		this.damagePerBlock = damagePerBlock;
-		this.placeSound = placeSound;
 		this.maxBlocks = maxBlocks;
 	}
 
@@ -118,6 +161,8 @@ final class ArtificeLineAbility {
 		boolean finished;
 		long budgetTick = -1;
 		int placedThisTick;
+		/** The clicked (target) block that this line started from, if any: never replaced by this line, even in destruction mode. */
+		@Nullable BlockPos target;
 
 		Run(ArtificeLineAbility ability, ServerLevel level, Vec3 point, Vec3 look, long now) {
 			this.ability = ability;
@@ -137,17 +182,36 @@ final class ArtificeLineAbility {
 		Vec3 look = ArtificeCamera.look(player, clientLook);
 		double range = player.blockInteractionRange();
 		Vec3 far = eye.add(look.scale(range));
-		BlockHitResult hit = level.clip(new ClipContext(eye, far, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
-		double d = hit.getType() == HitResult.Type.MISS ? range : eye.distanceTo(hit.getLocation());
-		Vec3 start = eye.add(look.scale(d));
-		// The start cell is the looked-at block itself (it gets replaced); nothing hit: the cell at range.
-		BlockPos cell = hit.getType() == HitResult.Type.MISS ? BlockPos.containing(start) : hit.getBlockPos().immutable();
+		// Collider clip: blocks without a collision shape (grass, flowers, vines, ...) are looked through.
+		BlockHitResult hit = level.clip(new ClipContext(eye, far, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		double d;
+		Vec3 start;
+		BlockPos cell;
+		@Nullable BlockPos target = null;
+		if (hit.getType() == HitResult.Type.MISS) {
+			// Nothing in range: the point at the end of the interaction range, in the cell that contains it.
+			d = range;
+			start = eye.add(look.scale(range));
+			cell = BlockPos.containing(start);
+		} else {
+			// Where a manually placed block would go: the hit block's position moved along the hit face.
+			Direction face = hit.getDirection();
+			d = eye.distanceTo(hit.getLocation());
+			start = hit.getLocation().add(face.getStepX() * START_NUDGE, face.getStepY() * START_NUDGE, face.getStepZ() * START_NUDGE);
+			cell = hit.getBlockPos().relative(face);
+			target = hit.getBlockPos().immutable();
+		}
 		Run run = new Run(this, level, start, look, player.level().getServer().getTickCount());
 		run.eye = eye;
 		run.distance = d;
+		run.target = target;
 		RUNS.put(player.getUUID(), run);
-		run.visited.add(cell);
-		offer(run, player, cell);
+		if (enter(run, player, cell)) {
+			run.visited.add(cell);
+			offer(run, player, cell);
+		} else {
+			run.finished = true;
+		}
 	}
 
 	/** Right click still held: the current client camera position and look direction. */
@@ -208,13 +272,25 @@ final class ArtificeLineAbility {
 				run.reserved--;
 				continue;
 			}
-			if (placeTemp(run.level, player, cell, run.ability.block.defaultBlockState(), run.ability.placeSound, LINE_DECAY_TICKS)) {
+			Material.Result result = run.ability.material.place(run.level, player, cell);
+			if (result == Material.Result.PLACED) {
 				run.placed++;
 				run.placedThisTick++;
 			} else {
 				run.reserved--;
+				if (result == Material.Result.EXHAUSTED) {
+					exhaust(run);
+					return;
+				}
 			}
 		}
+	}
+
+	/** No material left: nothing queued can be placed, and the line stops growing. */
+	private static void exhaust(Run run) {
+		run.reserved -= run.queue.size();
+		run.queue.clear();
+		run.finished = true;
 	}
 
 	private static int budget(Run run, long now) {
@@ -230,16 +306,15 @@ final class ArtificeLineAbility {
 		if (run.reserved >= run.ability.maxBlocks) {
 			return;
 		}
-		if (!run.level.isLoaded(pos)) {
-			run.finished = true;
-			return;
-		}
 		long now = run.level.getServer().getTickCount();
 		if (run.queue.isEmpty() && budget(run, now) > 0) {
-			if (placeTemp(run.level, player, pos, run.ability.block.defaultBlockState(), run.ability.placeSound, LINE_DECAY_TICKS)) {
+			Material.Result result = run.ability.material.place(run.level, player, pos);
+			if (result == Material.Result.PLACED) {
 				run.placed++;
 				run.placedThisTick++;
 				run.reserved++;
+			} else if (result == Material.Result.EXHAUSTED) {
+				exhaust(run);
 			}
 			return;
 		}
@@ -258,7 +333,92 @@ final class ArtificeLineAbility {
 			run.finished = true;
 			return !run.queue.isEmpty();
 		}
+		if (!run.ability.material.hasMore(player)) {
+			exhaust(run);
+			return false;
+		}
 		return run.ability.move(run, player) || !run.queue.isEmpty();
+	}
+
+	// --- obstacles ----------------------------------------------------------------------------
+
+	/**
+	 * Whether the head may be in {@code cell} (placing there): true when it is free (empty collision
+	 * shape, like air, or part of this line's own path) or when it was an obstacle that destruction mode
+	 * just broke. False when it is an obstacle that stays, or the chunk is not loaded (which also ends
+	 * the line).
+	 */
+	private static boolean enter(Run run, ServerPlayer player, BlockPos cell) {
+		if (!run.level.isLoaded(cell)) {
+			run.finished = true;
+			return false;
+		}
+		if (run.visited.contains(cell) || !isObstacle(run.level, cell)) {
+			return true;
+		}
+		if (cell.equals(run.target)) {
+			return false; // the clicked block: a solid obstacle to slide along, never replaced by this line
+		}
+		// Destruction mode: the line passes through obstacles, which the line block replaces temporarily
+		// when it lands (the original comes back when the line block returns). Nothing is broken.
+		return run.ability.material == BeaconEffect.LINE.material && BeaconSettings.isDestruction(player)
+				&& canTemporarilyReplace(run.level, player, cell);
+	}
+
+	/** A collidable block (non-empty collision shape) or a temporary line block. Grass, flowers, vines, air, fluids are not. */
+	static boolean isObstacle(ServerLevel level, BlockPos cell) {
+		if (isTemporary(level, cell)) {
+			return true;
+		}
+		BlockState state = level.getBlockState(cell);
+		return !state.isAir() && !state.getCollisionShape(level, cell).isEmpty();
+	}
+
+	/**
+	 * Destruction mode: whether an obstacle {@code cell} may be replaced temporarily by a beacon line
+	 * block. False (the line slides instead) for unbreakable blocks (hardness below 0, bedrock, barrier),
+	 * blocks that are themselves temporary line blocks, spawn protection and adventure mode.
+	 */
+	static boolean canTemporarilyReplace(ServerLevel level, ServerPlayer player, BlockPos cell) {
+		BlockState state = level.getBlockState(cell);
+		return state.getDestroySpeed(level, cell) >= 0.0F && !state.is(Blocks.BEDROCK) && !state.is(Blocks.BARRIER)
+				&& !isTemporary(level, cell) && !isPendingLineReturn(level, cell)
+				&& level.mayInteract(player, cell) && !player.blockActionRestricted(level, cell, player.gameMode());
+	}
+
+	/** A beacon line block placed earlier that has not returned yet (its cell is reserved). */
+	private static boolean isPendingLineReturn(ServerLevel level, BlockPos cell) {
+		return BeaconServer.isPendingLineCell(level, cell);
+	}
+
+	/** The saved original of a temporarily replaced cell: its state and its block entity's full NBT (or null). */
+	record SavedOriginal(BlockState state, @Nullable CompoundTag blockEntity) {
+	}
+
+	/**
+	 * Saves what is in {@code pos} before a beacon line block replaces it (same logic as the temporary
+	 * line blocks: full block entity NBT kept, container contents cleared first so nothing spills, no drops).
+	 */
+	static SavedOriginal saveOriginal(ServerLevel level, BlockPos pos) {
+		BlockState original = level.getBlockState(pos);
+		BlockEntity blockEntity = level.getBlockEntity(pos);
+		CompoundTag saved = null;
+		if (blockEntity != null) {
+			saved = blockEntity.saveWithFullMetadata(level.registryAccess());
+			if (blockEntity instanceof Clearable clearable) {
+				clearable.clearContent();
+			}
+		}
+		return new SavedOriginal(original, saved);
+	}
+
+	/**
+	 * Puts back the saved original of a temporarily replaced cell after its line block left (see
+	 * {@link #restore}). {@code stillReplaced} false means the line block is already gone and the cell is
+	 * air or a fluid; then the original is put back only if nothing else occupies the cell.
+	 */
+	static void restoreOriginal(ServerLevel level, BlockPos pos, BlockState original, @Nullable CompoundTag blockEntity, BlockState placed) {
+		restore(pos, new Temp(level, original, blockEntity, placed, 0L), true);
 	}
 
 	/** Movement and damage for this tick. Returns false when the line itself is over. */
@@ -266,29 +426,61 @@ final class ArtificeLineAbility {
 		run.speed += SPEED_STEP;
 		run.distance += run.speed;
 		Vec3 from = run.point;
-		Vec3 to = run.eye.add(run.look.scale(run.distance));
-		double distance = from.distanceTo(to);
-		run.point = to;
-		int samples = Math.max(1, (int) Math.ceil(distance / LINE_SAMPLE));
-		for (int i = 1; i <= samples && run.reserved < run.ability.maxBlocks && !run.finished; i++) {
-			BlockPos cell = BlockPos.containing(from.lerp(to, (double) i / samples));
-			if (run.visited.add(cell)) {
-				offer(run, player, cell);
+		Vec3 delta = run.eye.add(run.look.scale(run.distance)).subtract(from);
+		double length = delta.length();
+		double maxMove = run.speed + MAX_LAG;
+		if (length > maxMove) {
+			delta = delta.scale(maxMove / length);
+			length = maxMove;
+		}
+		int samples = Math.max(1, (int) Math.ceil(length / LINE_SAMPLE));
+		double[] step = {delta.x / samples, delta.y / samples, delta.z / samples};
+		Vec3 current = from;
+		BlockPos cell = BlockPos.containing(current);
+		for (int i = 0; i < samples && run.reserved < run.ability.maxBlocks && !run.finished; i++) {
+			boolean wanted = false;
+			boolean moved = false;
+			for (int axis = 0; axis < 3 && !run.finished; axis++) {
+				if (Math.abs(step[axis]) < 1.0E-9) {
+					continue;
+				}
+				wanted = true;
+				Vec3 next = current.add(axis == 0 ? step[0] : 0.0, axis == 1 ? step[1] : 0.0, axis == 2 ? step[2] : 0.0);
+				BlockPos nextCell = BlockPos.containing(next);
+				if (nextCell.equals(cell)) {
+					current = next;
+					moved = true;
+				} else if (run.visited.contains(nextCell)) {
+					current = next;
+					cell = nextCell;
+					moved = true;
+				} else if (enter(run, player, nextCell)) {
+					current = next;
+					cell = nextCell;
+					moved = true;
+					run.visited.add(nextCell);
+					offer(run, player, nextCell);
+				}
+				// else: blocked on this axis: its motion is dropped, the others slide along the surface
+			}
+			if (wanted && !moved) {
+				run.finished = true; // blocked on every axis: stops growing
 			}
 		}
-		this.damage(run, player, from, to, distance);
+		run.point = current;
+		this.damage(run, player, from, current, from.distanceTo(current));
 		if (run.reserved >= run.ability.maxBlocks || run.finished) {
 			run.finished = true;
 		}
-		return !run.finished && run.level.isLoaded(BlockPos.containing(to));
+		return !run.finished && run.level.isLoaded(BlockPos.containing(current));
 	}
 
 	/**
 	 * Places one temporary block (any block except bedrock and barrier, including block entities, whose
 	 * full NBT is kept and whose contents are cleared first so nothing spills; inside build height, not
 	 * spawn-protected, not over another temporary block; no neighbour/shape updates, so other parts of a
-	 * multiblock stay) that reverts after {@code decayTicks}, and plays {@code sound} at it. Shared by
-	 * the line abilities and the beacon auto-block. Callers keep it out of the player's hitbox.
+	 * multiblock stay) that reverts after {@code decayTicks}, and plays {@code sound} at it. Used by
+	 * the line abilities. Callers keep it out of the player's hitbox.
 	 */
 	static boolean placeTemp(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState placed, SoundEvent sound, int decayTicks) {
 		if (level.isOutsideBuildHeight(pos) || !level.isLoaded(pos) || !level.mayInteract(player, pos)) {
@@ -428,8 +620,21 @@ final class ArtificeLineAbility {
 	 * comes back quietly and the partner's own revert resyncs the pair.
 	 */
 	private static void restore(BlockPos pos, Temp temp) {
+		restore(pos, temp, false);
+	}
+
+	private static void restore(BlockPos pos, Temp temp, boolean allowGone) {
 		ServerLevel level = temp.level;
-		if (!level.isLoaded(pos) || level.getBlockState(pos) != temp.placed) {
+		if (!level.isLoaded(pos)) {
+			return;
+		}
+		BlockState current = level.getBlockState(pos);
+		if (allowGone) {
+			// Line blocks: match by block, since connection states (bars, panes, fences, walls) change after placing.
+			if (!current.is(temp.placed.getBlock()) && !(current.isAir() || current.canBeReplaced())) {
+				return;
+			}
+		} else if (current != temp.placed) {
 			return;
 		}
 		BlockState target = temp.original;

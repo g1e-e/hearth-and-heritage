@@ -42,7 +42,12 @@ public record HeritageSyncPayload(
 	);
 
 	public HeritageSyncPayload {
-		artificeItems = List.copyOf(artificeItems);
+		// Independent list of copied stacks: packets are encoded later on the Netty IO thread.
+		List<ItemStack> copies = new java.util.ArrayList<>(artificeItems.size());
+		for (ItemStack stack : artificeItems) {
+			copies.add(stack.copy());
+		}
+		artificeItems = List.copyOf(copies);
 	}
 
 	@Override

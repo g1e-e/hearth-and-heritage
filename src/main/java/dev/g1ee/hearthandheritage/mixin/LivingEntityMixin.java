@@ -6,10 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.g1ee.hearthandheritage.heritage.artifice.Artifice;
-import dev.g1ee.hearthandheritage.heritage.artifice.ArtificeServer;
 import dev.g1ee.hearthandheritage.heritage.artifice.ArtificeUseHolder;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -137,14 +134,5 @@ abstract class LivingEntityMixin implements ArtificeUseHolder {
 		}
 		ItemStack paid = Artifice.deathProtectionHand(self, read);
 		return paid != null ? paid : read;
-	}
-
-	/**
-	 * Recovery compass death save: the fatal-damage death check in hurtServer, before totems (what
-	 * Fabric's ALLOW_DEATH event wrapped). False = still alive, so no totem and no death.
-	 */
-	@WrapOperation(method = "hurtServer", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isDeadOrDying()Z", ordinal = 1))
-	private boolean hh$allowDeath(LivingEntity self, Operation<Boolean> original, ServerLevel level, DamageSource source, float damage) {
-		return original.call(self) && ArtificeServer.allowDeath(self, source, damage);
 	}
 }

@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * is open. Inside it, main-hand reads return {@code W} only when every frame on the call stack
  * between the read and the scope entry is vanilla, Minecraft-library, this mod, or an
  * {@link Item}/{@link Block}/{@link BlockEntity} subclass. Any other code on that path (for
- * example an event listener, or another mod's helper) gets a throw-away copy, and its
+ * example a Fabric API event listener, or another mod's helper) gets a throw-away copy, and its
  * main-hand writes are ignored, so it can neither remove nor modify the Artifice stack.
  *
  * <h2>Logical main hand (TIN-7)</h2>
@@ -180,8 +180,7 @@ public final class Artifice {
 		Class<?> caller = WALKER.walk(frames -> frames.skip(2).findFirst()).map(StackWalker.StackFrame::getDeclaringClass).orElse(null);
 		if (caller != null) {
 			String name = caller.getName();
-			if (name.startsWith("net.minecraft.") || name.startsWith("com.mojang.") || name.startsWith("dev.g1ee.hearthandheritage.")
-					|| name.startsWith("net.neoforged.neoforge.")) {
+			if (name.startsWith("net.minecraft.") || name.startsWith("com.mojang.") || name.startsWith("dev.g1ee.hearthandheritage.")) {
 				return true;
 			}
 		}
@@ -196,7 +195,6 @@ public final class Artifice {
 		String name = type.getName();
 		if (name.startsWith("net.minecraft.") || name.startsWith("com.mojang.") || name.startsWith("java.")
 				|| name.startsWith("jdk.") || name.startsWith("sun.") || name.startsWith("dev.g1ee.hearthandheritage.")
-				|| name.startsWith("net.neoforged.neoforge.")
 				|| name.startsWith("org.spongepowered.") || name.startsWith("com.llamalad7.mixinextras.")
 				|| name.startsWith("it.unimi.dsi.fastutil.") || name.startsWith("com.google.common.")) {
 			return true;
@@ -477,7 +475,7 @@ public final class Artifice {
 	enum Reader {
 		/** Vanilla, this mod, and Item/Block/BlockEntity code (including other mods' subclasses): the real stack. */
 		TRUSTED,
-		/** Other mods' Entity subclasses and event listeners: a read-only {@link ArtificeView}. */
+		/** Other mods' Entity subclasses and Fabric event listeners: a read-only {@link ArtificeView}. */
 		VIEW,
 		/** Anything else: the real hotbar item. */
 		UNTRUSTED
@@ -498,7 +496,7 @@ public final class Artifice {
 	 * Walks the caller frames. Reads: frames that only pass the stack on are skipped and the first
 	 * frame that keeps it is judged. Writes: the vanilla setter frames are skipped. A judged frame
 	 * that is not trusted is still a {@link Reader#VIEW} when it is another mod's Entity subclass
-	 * (a projectile or hook checking its owner's hand) or when a NeoForge event bus dispatcher is
+	 * (a projectile or hook checking its owner's hand) or when a Fabric API event dispatcher is
 	 * further down the stack (the frame is an event listener or something it called).
 	 */
 	private static Reader classify(boolean write) {
@@ -513,7 +511,7 @@ public final class Artifice {
 				}
 				String name = type.getName();
 				if (judgedUntrusted) {
-					if (name.startsWith("net.neoforged.bus.")) {
+					if (name.startsWith("net.fabricmc.fabric.api.event.") || name.startsWith("net.fabricmc.fabric.impl.base.event.")) {
 						return Reader.VIEW;
 					}
 					continue;
@@ -580,7 +578,7 @@ public final class Artifice {
 	public static boolean scopedMainHandWrite(LivingEntity entity, ItemStack stack) {
 		Frame frame = OPEN_SCOPES.get() == 0 ? null : frameFor(entity);
 		if (frame == null || frame.scopes == 0) {
-			// Code that is shown read-only views (other mods' entities, event listeners) can't
+			// Code that is shown read-only views (other mods' entities, Fabric event listeners) can't
 			// write the main hand of an Artifice user either: no disarm, and no hotbar loss.
 			return entity instanceof Player player && artificeHandActive(player) && classify(true) == Reader.VIEW;
 		}
@@ -914,10 +912,31 @@ public final class Artifice {
 		return player.getInventory().getSelectedItem();
 	}
 
-	/** True when a consuming Artifice action has nothing to pay with: the vanilla hotbar slot is empty. */
+	/**
+	 * True when a consuming Artifice action has nothing to pay with: the player has no orbiting ITEM (see
+	 * {@link BeaconServer}). Orbiting magnetic items are the only ammunition and payment of every
+	 * Artifice consumable; the normal hotbar and inventory never pay.
+	 */
 	static boolean nothingToPayWith(Player player) {
-		ItemStack vanilla = vanillaItem(player);
-		return vanilla.isEmpty() || ownerOf(vanilla) != null;
+		return !canPay(player);
+	}
+
+	/** Whether the player has at least one orbiting item to pay with (server: the real store; client: the synced mirror). */
+	static boolean canPay(Player player) {
+		return !peekOrbiterItem(player).isEmpty();
+	}
+
+	/**
+	 * The orbiting item that will pay for the next consumption (chosen at random among the player's item
+	 * orbiters, then kept until it is used, so what is shown and what is consumed agree), or EMPTY. A copy.
+	 */
+	static ItemStack peekOrbiterItem(Player player) {
+		if (player instanceof ServerPlayer serverPlayer) {
+			dev.g1ee.hearthandheritage.heritage.artifice.beacon.Orbiter orbiter = BeaconServer.peekItemOrbiter(serverPlayer);
+			return orbiter == null ? ItemStack.EMPTY : orbiter.stack().copyWithCount(1);
+		}
+		ArtificeClientBridge bridge = clientBridge;
+		return player.level().isClientSide() && bridge != null && bridge.isLocalArtifice(player) ? bridge.peekItemOrbiter() : ItemStack.EMPTY;
 	}
 
 	/**
@@ -1016,45 +1035,44 @@ public final class Artifice {
 	}
 
 	/**
-	 * Uses up {@code amount} of the owner's selected vanilla hotbar item (none with infinite
-	 * materials, like vanilla creative). Its own remainder (a bucket from a water bucket, a bottle,
-	 * a bowl) replaces it in the hotbar or goes to the inventory, as if it had been used itself.
+	 * Uses up {@code amount} orbiting items of the owner (one random item orbiter each; none with
+	 * infinite materials, like vanilla creative, which still needs one to exist). The consumed orbiter
+	 * flies to the player's hand and vanishes. Nothing is left over: no remainder item.
 	 */
 	static void pay(Player player, int amount) {
 		java.util.List<Payment> payments = payments(player);
+		if (!canPay(player)) {
+			for (Payment p : payments) {
+				p.unpaid = true;
+			}
+			return;
+		}
 		if (player.hasInfiniteMaterials()) {
 			for (Payment p : payments) {
 				p.paid = true;
 			}
 			return;
 		}
-		ItemStack vanilla = vanillaItem(player);
-		if (vanilla.isEmpty() || ownerOf(vanilla) != null) {
-			for (Payment p : payments) {
-				p.unpaid = true;
+		ItemStack last = ItemStack.EMPTY;
+		if (player instanceof ServerPlayer serverPlayer) {
+			for (int i = 0; i < amount; i++) {
+				dev.g1ee.hearthandheritage.heritage.artifice.beacon.Orbiter orbiter = BeaconServer.takeItemOrbiter(serverPlayer);
+				if (orbiter == null) {
+					break;
+				}
+				last = orbiter.stack().copyWithCount(1);
 			}
-			return;
+			if (last.isEmpty()) {
+				for (Payment p : payments) {
+					p.unpaid = true;
+				}
+				return;
+			}
 		}
-		ItemStack before = vanilla.copyWithCount(1);
-		int taken = Math.min(amount, vanilla.getCount());
-		vanilla.shrink(taken);
 		for (Payment p : payments) {
 			p.paid = true;
-			p.lastPaid = before;
+			p.lastPaid = last.isEmpty() ? null : last;
 		}
-		if (!player.level().isClientSide()) {
-			ItemStack remainder = remainderOf(before);
-			for (int i = 0; i < taken && !remainder.isEmpty(); i++) {
-				ItemStack give = remainder.copy();
-				if (vanilla.isEmpty()) {
-					player.getInventory().setItem(player.getInventory().getSelectedSlot(), give);
-					vanilla = give;
-				} else if (!player.getInventory().add(give)) {
-					player.drop(give, false);
-				}
-			}
-		}
-		player.getInventory().setChanged();
 	}
 
 	/** An item's leftover after being used up: its use remainder, else its crafting remainder. */
@@ -1104,29 +1122,34 @@ public final class Artifice {
 
 	/**
 	 * {@code Player.getProjectile(weapon)} for an owned weapon (Artifice bow, crossbow, modded
-	 * launcher): the ammo is the selected vanilla hotbar item, whatever it is; EMPTY when that slot is
-	 * empty (also in creative). Null = not an Artifice weapon.
+	 * launcher): the ammo is one of the player's orbiting items (any magnetic item works, it only has to
+	 * exist); EMPTY when there is none. The returned stack is an owned copy, so the weapon using it up
+	 * consumes one orbiter ({@link #pay}). Null = not an Artifice weapon.
 	 */
 	public static @Nullable ItemStack ammoFor(Player player, ItemStack weapon) {
 		if (ownerOf(weapon) != player) {
 			return null;
 		}
-		ItemStack vanilla = vanillaItem(player);
-		return ownerOf(vanilla) != null ? ItemStack.EMPTY : vanilla;
+		ItemStack ammo = peekOrbiterItem(player);
+		if (ammo.isEmpty()) {
+			return ItemStack.EMPTY;
+		}
+		markOwned(ammo, player);
+		return ammo;
 	}
 
 	/**
 	 * A thrown item projectile is being given {@code source}: when that is an owned Artifice stack,
-	 * the one-item copy the projectile should <em>show</em> (the vanilla hotbar item), else null.
+	 * the one-item copy the projectile should <em>show</em> (the orbiting item that pays for it), else null.
 	 */
 	public static @Nullable ItemStack thrownDisplay(ItemStack source) {
 		Player owner = ownerOf(source);
 		if (owner == null) {
 			return null;
 		}
-		ItemStack vanilla = vanillaItem(owner);
-		if (!vanilla.isEmpty() && ownerOf(vanilla) == null) {
-			return vanilla.copyWithCount(1);
+		ItemStack shown = peekOrbiterItem(owner);
+		if (!shown.isEmpty()) {
+			return shown;
 		}
 		for (Payment p : payments(owner)) {
 			if (p.lastPaid != null) {
@@ -1159,8 +1182,8 @@ public final class Artifice {
 				return paid;
 			}
 		}
-		ItemStack vanilla = vanillaItem(player);
-		return player.hasInfiniteMaterials() && !vanilla.isEmpty() ? vanilla.copyWithCount(1) : null;
+		ItemStack shown = peekOrbiterItem(player);
+		return player.hasInfiniteMaterials() && !shown.isEmpty() ? shown : null;
 	}
 
 	/** True while {@code owner} is in an Artifice action (frame or use). */

@@ -27,7 +27,6 @@ final class ArtificeItemEffects {
 		}
 		bootstrapped = true;
 		register(Items.RECOVERY_COMPASS, new RecoveryCompassEffect());
-		register(Items.CREAKING_HEART, new CreakingHeartEffect());
 		register(Items.BEACON, new BeaconEffect());
 	}
 

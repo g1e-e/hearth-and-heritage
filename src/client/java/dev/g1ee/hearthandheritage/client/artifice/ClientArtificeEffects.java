@@ -5,9 +5,8 @@ import dev.g1ee.hearthandheritage.network.ArtificeCameraPayload;
 import dev.g1ee.hearthandheritage.network.ArtificeEffectPayload;
 import dev.g1ee.hearthandheritage.network.CompassSelectionPayload;
 import dev.g1ee.hearthandheritage.client.platform.ClientNet;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -35,7 +34,7 @@ public final class ClientArtificeEffects {
 	private static int selectedEntity = -1;
 	/** Right click fires once per press, not every 4 ticks while held. */
 	private static boolean useLatched;
-	/** A line ability (creaking heart, beacon) is being held: send the look every tick. */
+	/** A line ability is being held: send the look every tick. */
 	private static boolean lineHeld;
 
 	private ClientArtificeEffects() {
@@ -46,13 +45,13 @@ public final class ClientArtificeEffects {
 			selectedBlock = payload.block().orElse(null);
 			selectedEntity = payload.entityId();
 		});
-		NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			selectedBlock = null;
 			selectedEntity = -1;
 			useLatched = false;
 			lineHeld = false;
 		});
-		NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> tick(Minecraft.getInstance()));
+		ClientTickEvents.END_CLIENT_TICK.register(ClientArtificeEffects::tick);
 	}
 
 	/** True while the local player's selected, toggled-on Artifice stack has an effect. */
