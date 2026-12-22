@@ -1,0 +1,11 @@
+{
+  "heritage.hearth_and_heritage_gametest.instant": "Test Instant",
+  "heritage.hearth_and_heritage_gametest.stacking": "Test Stacking",
+  "heritage.hearth_and_heritage_gametest.awakening": "Test Awakening",
+  "ability.hearth_and_heritage_gametest.instant": "Test Burst",
+  "ability.hearth_and_heritage_gametest.stacking": "Test Fury",
+  "ability.hearth_and_heritage_gametest.awakening": "Test Awakening",
+  "skill.hearth_and_heritage_gametest.strike": "Strike",
+  "skill.hearth_and_heritage_gametest.beam": "Beam",
+  "skill.hearth_and_heritage_gametest.flurry": "Flurry"
+}

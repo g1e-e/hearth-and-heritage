@@ -61,11 +61,12 @@ New conditions are added once in `InputConditions` and reused by every skill. Se
 
 ```sh
 ./gradlew build          # mod jar in build/libs
-./gradlew runGameTest    # server GameTests (heritages, abilities, awakenings, inputs)
-./gradlew runClient      # dev client
+./gradlew runGameTest        # server GameTests (heritages, abilities, awakenings, inputs)
+./gradlew runClientGameTest  # real client: ability key, awakening hotbar, clicks, inventory panel (takes screenshots)
+./gradlew runClient          # dev client
 ```
 
-CI runs both on every push.
+CI runs all of them on every push and keeps the client screenshots as a build artifact.
 
 ## License
 

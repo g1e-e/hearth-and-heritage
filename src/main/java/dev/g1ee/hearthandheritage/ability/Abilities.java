@@ -1,32 +1,37 @@
 package dev.g1ee.hearthandheritage.ability;
 
-import dev.g1ee.hearthandheritage.HearthAndHeritage;
-import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
-import net.minecraft.core.Registry;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
 import org.jspecify.annotations.Nullable;
+import net.minecraft.resources.Identifier;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * The ability registry. Register with {@code Registry.register(Abilities.REGISTRY, id, ability)} during
- * mod initialization, on both sides, and point a heritage at the id. No heritage has abilities yet.
+ * Every ability, by id. Register during mod initialization on both sides (the client needs awakening
+ * skills to decide which clicks to take over), then point a heritage at the id. No heritage has
+ * abilities yet.
  */
 public final class Abilities {
-	public static final ResourceKey<Registry<Ability>> REGISTRY_KEY = ResourceKey.createRegistryKey(HearthAndHeritage.id("ability"));
-	public static final Registry<Ability> REGISTRY = FabricRegistryBuilder.create(REGISTRY_KEY).buildAndRegister();
+	private static final Map<Identifier, Ability> BY_ID = new LinkedHashMap<>();
 
 	private Abilities() {
 	}
 
-	/** Forces class loading so the registry exists before anything registers into it. */
-	public static void init() {
-	}
-
-	public static <T extends Ability> T register(Identifier id, T ability) {
-		return Registry.register(REGISTRY, id, ability);
+	public static synchronized <T extends Ability> T register(Identifier id, T ability) {
+		if (BY_ID.putIfAbsent(id, ability) != null) {
+			throw new IllegalStateException("Duplicate ability " + id);
+		}
+		ability.bind(id);
+		return ability;
 	}
 
 	public static @Nullable Ability get(@Nullable Identifier id) {
-		return id == null ? null : REGISTRY.getValue(id);
+		return id == null ? null : BY_ID.get(id);
+	}
+
+	public static Collection<Ability> all() {
+		return Collections.unmodifiableCollection(BY_ID.values());
 	}
 }

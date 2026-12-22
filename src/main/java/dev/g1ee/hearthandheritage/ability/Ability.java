@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.ability;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An ability a heritage puts on the ability button. There are three kinds:
@@ -11,10 +12,11 @@ import net.minecraft.resources.Identifier;
  *   <li>{@link AwakeningAbility}: pressing toggles an awakening that grants its own skills, picked on
  *       the vertical hotbar and fired with clicks.</li>
  * </ul>
- * Register abilities in {@link Abilities#REGISTRY}; the id comes from the registry.
+ * Register abilities with {@link Abilities#register}, which gives them their id.
  */
 public abstract sealed class Ability permits InstantAbility, StackingAbility, AwakeningAbility {
 	private final int cooldownTicks;
+	private @Nullable Identifier id;
 
 	protected Ability(int cooldownTicks) {
 		if (cooldownTicks < 0) {
@@ -29,11 +31,17 @@ public abstract sealed class Ability permits InstantAbility, StackingAbility, Aw
 	}
 
 	public final Identifier id() {
-		Identifier id = Abilities.REGISTRY.getKey(this);
 		if (id == null) {
 			throw new IllegalStateException("Ability is not registered: " + this.getClass().getName());
 		}
 		return id;
+	}
+
+	final void bind(Identifier id) {
+		if (this.id != null) {
+			throw new IllegalStateException("Ability registered twice: " + this.id + " and " + id);
+		}
+		this.id = id;
 	}
 
 	public Component displayName() {

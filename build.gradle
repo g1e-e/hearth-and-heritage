@@ -31,7 +31,7 @@ fabricApi {
 		createSourceSet = true
 		modId = "hearth_and_heritage_gametest"
 		enableGameTests = true
-		enableClientGameTests = false
+		enableClientGameTests = true
 		eula = true
 	}
 }

@@ -1,7 +1,6 @@
 package dev.g1ee.hearthandheritage;
 
 import dev.g1ee.hearthandheritage.ability.AbilityServer;
-import dev.g1ee.hearthandheritage.ability.Abilities;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
@@ -17,7 +16,6 @@ public class HearthAndHeritage implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		HearthConfig.load();
-		Abilities.init();
 		ModNetworking.init();
 		HeritageServer.init();
 		AbilityServer.init();

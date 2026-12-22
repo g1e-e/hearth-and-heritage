@@ -201,6 +201,10 @@ public final class ClientAbilities {
 
 	// --- reads for the HUD ------------------------------------------------------------------------
 
+	public static @Nullable KeyMapping abilityKey() {
+		return abilityKey;
+	}
+
 	public static @Nullable AwakeningAbility awakening() {
 		return awakening;
 	}
