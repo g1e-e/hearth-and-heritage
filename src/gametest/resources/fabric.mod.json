@@ -1,0 +1,24 @@
+{
+	"schemaVersion": 1,
+	"id": "hearth_and_heritage_gametest",
+	"version": "1.0.0",
+	"name": "Hearth & Heritage GameTests",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.g1ee.hearthandheritage.test.TestContent"
+		],
+		"fabric-gametest": [
+			"dev.g1ee.hearthandheritage.test.HeritageGameTests",
+			"dev.g1ee.hearthandheritage.test.AbilityGameTests",
+			"dev.g1ee.hearthandheritage.test.AwakeningGameTests"
+		],
+		"fabric-client-gametest": [
+			"dev.g1ee.hearthandheritage.test.ClientSmokeTest"
+		]
+	},
+	"depends": {
+		"hearth_and_heritage": "*",
+		"fabric-gametest-api-v1": "*"
+	}
+}

@@ -1,0 +1,21 @@
+{
+  "heritage.hearth_and_heritage.artifice": "Artifice",
+  "heritage.hearth_and_heritage.operator": "Operator",
+  "heritage.hearth_and_heritage.none": "—",
+  "heritage.hearth_and_heritage.tier": "[Tier %s]",
+  "heritage.hearth_and_heritage.tier.ascended": "[Ascended]",
+  "heritage.hearth_and_heritage.tier.none": "[—]",
+  "ability.hearth_and_heritage.cooldown": "%s is on cooldown (%ss)",
+  "ability.hearth_and_heritage.stacks": "%s: %s/%s",
+  "ability.hearth_and_heritage.none": "No ability",
+  "ability.hearth_and_heritage.ready": "%s: ready",
+  "ability.hearth_and_heritage.awakened": "%s: awakened",
+  "gui.hearth_and_heritage.heritage_button": "Heritage",
+  "gui.hearth_and_heritage.operator_subtitle": "Operator %s",
+  "gui.hearth_and_heritage.choose_heritage.tooltip": "Use the %s heritage",
+  "gui.hearth_and_heritage.change_heritage": "Change Heritage",
+  "gui.hearth_and_heritage.change_heritage.tooltip": "Go back to the Operator heritage menu and choose a different heritage",
+  "key.hearth_and_heritage.ability": "Ability",
+  "key.category.hearth_and_heritage.hearth_and_heritage": "Hearth & Heritage",
+  "commands.hearth_and_heritage.reload": "Reloaded the Hearth & Heritage config"
+}

@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"package": "dev.g1ee.hearthandheritage.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AbstractRecipeBookScreenAccessor",
+		"AbstractRecipeBookScreenMixin",
+		"EffectsInInventoryMixin",
+		"ImageButtonAccessor",
+		"InventoryScreenMixin",
+		"MinecraftMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
