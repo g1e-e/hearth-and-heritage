@@ -29,9 +29,7 @@ import java.util.List;
 /**
  * The heritage panel drawn to the right of the survival inventory. It reuses the vanilla recipe book
  * panel texture (textures/gui/recipe_book.png, same 147x166 region the recipe book draws) and the
- * vanilla recipe book page-arrow sprites, so it matches the recipe book exactly. Artifice slots live
- * in a separate {@link ArtificePanel} to the right of this panel (or of the inventory when this one
- * is closed).
+ * vanilla recipe book page-arrow sprites, so it matches the recipe book exactly.
  */
 public class HeritagePanel extends AbstractContainerEventHandler implements Renderable, NarratableEntry {
 	public static final int WIDTH = 147;

@@ -25,7 +25,16 @@ loom {
 	}
 }
 
-// The GameTests in src/gametest are not part of this build (not compiled, not run).
+// GameTests live in src/gametest (their own source set and test mod) and run with ./gradlew runGameTest.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "hearth_and_heritage_gametest"
+		enableGameTests = true
+		enableClientGameTests = false
+		eula = true
+	}
+}
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"

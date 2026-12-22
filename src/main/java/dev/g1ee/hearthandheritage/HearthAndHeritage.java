@@ -1,7 +1,10 @@
 package dev.g1ee.hearthandheritage;
 
+import dev.g1ee.hearthandheritage.ability.AbilityServer;
+import dev.g1ee.hearthandheritage.ability.Abilities;
+import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
-import dev.g1ee.hearthandheritage.heritage.artifice.ArtificeServer;
+import dev.g1ee.hearthandheritage.network.ModNetworking;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -13,9 +16,11 @@ public class HearthAndHeritage implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
-		// Artifice first: its join listener decides the (dev) owner before heritages are assigned.
-		ArtificeServer.init();
+		HearthConfig.load();
+		Abilities.init();
+		ModNetworking.init();
 		HeritageServer.init();
+		AbilityServer.init();
 		LOGGER.info("Hearth & Heritage initialized.");
 	}
 

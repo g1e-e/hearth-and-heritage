@@ -10,12 +10,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Vanilla re-sends a player's permission level whenever it changes (/op, /deop, join, reloads), so
- * this is where operator status changes are picked up immediately.
+ * operator changes are picked up here immediately instead of waiting for the once-a-second check.
  */
 @Mixin(PlayerList.class)
 abstract class PlayerListMixin {
 	@Inject(method = "sendPlayerPermissionLevel(Lnet/minecraft/server/level/ServerPlayer;)V", at = @At("TAIL"))
-	private void hh$permissionsChanged(ServerPlayer player, CallbackInfo ci) {
+	private void hearthAndHeritage$permissionsChanged(ServerPlayer player, CallbackInfo ci) {
 		HeritageServer.onPermissionsChanged(player);
 	}
 }

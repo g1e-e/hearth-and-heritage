@@ -3,7 +3,7 @@
 	"id": "hearth_and_heritage",
 	"version": "${version}",
 	"name": "Hearth & Heritage",
-	"description": "Hearth & Heritage.",
+	"description": "Every player carries a heritage: a lineage with its own tier and abilities, from instant powers and stacking buffs to rare awakenings.",
 	"authors": [
 		"g1ee"
 	],

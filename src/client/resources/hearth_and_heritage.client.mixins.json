@@ -1,25 +1,14 @@
 {
 	"required": true,
 	"package": "dev.g1ee.hearthandheritage.client.mixin",
-	"compatibilityLevel": "JAVA_21",
+	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"AbstractContainerScreenMixin",
 		"AbstractRecipeBookScreenAccessor",
 		"AbstractRecipeBookScreenMixin",
-		"ArmedEntityRenderStateMixin",
-		"ArrowDisplayRenderStateMixin",
-		"ArrowRendererMixin",
-		"AvatarRendererMixin",
 		"EffectsInInventoryMixin",
 		"ImageButtonAccessor",
 		"InventoryScreenMixin",
-		"LivingEntityRendererTorsoMixin",
-		"ItemInHandRendererMixin",
-		"MinecraftMixin",
-		"MultiPlayerGameModeMixin",
-		"PlayerModelTorsoMixin",
-		"SlotAccessor",
-		"ThrownTridentRendererMixin"
+		"MinecraftMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

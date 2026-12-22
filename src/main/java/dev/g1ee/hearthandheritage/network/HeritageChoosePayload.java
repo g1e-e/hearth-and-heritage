@@ -9,10 +9,7 @@ import net.minecraft.resources.Identifier;
 
 import java.util.Optional;
 
-/**
- * Client to server: an operator picked a heritage in the heritage menu (empty = back to the chooser).
- * The server checks operator permission and that the heritage is registered and choosable.
- */
+/** Client to server: an operator picked a heritage in the heritage panel (empty = back to the chooser). */
 public record HeritageChoosePayload(Optional<Identifier> heritage) implements CustomPacketPayload {
 	public static final Type<HeritageChoosePayload> TYPE = new Type<>(HearthAndHeritage.id("heritage_choose"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, HeritageChoosePayload> CODEC =

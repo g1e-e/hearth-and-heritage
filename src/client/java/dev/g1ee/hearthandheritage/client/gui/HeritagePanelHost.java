@@ -6,23 +6,12 @@ import org.jspecify.annotations.Nullable;
 public interface HeritagePanelHost {
 	@Nullable HeritagePanel hearthAndHeritage$getPanel();
 
-	@Nullable ArtificePanel hearthAndHeritage$getArtificePanel();
+	/** Re-run the inventory and panel layout, e.g. after the awakening hotbar appears or disappears. */
+	void hearthAndHeritage$relayout();
 
-	/** Re-run inventory/panel layout, e.g. after the client learns Artifice was toggled on or off. */
-	default void hearthAndHeritage$relayout() {
-	}
-
-	/** How far right the vanilla status-effect list must move so it is not covered by the panels. */
+	/** How far right the vanilla status-effect list must move so the panel does not cover it. */
 	default int hearthAndHeritage$effectsShift() {
-		int shift = 0;
 		HeritagePanel panel = hearthAndHeritage$getPanel();
-		if (panel != null && panel.isVisible() && !panel.isOverlay()) {
-			shift += HeritagePanel.WIDTH + HeritagePanel.GAP;
-		}
-		ArtificePanel artifice = hearthAndHeritage$getArtificePanel();
-		if (artifice != null && artifice.isVisible() && !artifice.isOverlay()) {
-			shift += ArtificePanel.WIDTH + HeritagePanel.GAP;
-		}
-		return shift;
+		return panel != null && panel.isVisible() && !panel.isOverlay() ? HeritagePanel.WIDTH + HeritagePanel.GAP : 0;
 	}
 }

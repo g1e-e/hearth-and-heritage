@@ -1,10 +1,12 @@
 package dev.g1ee.hearthandheritage.heritage;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
-import dev.g1ee.hearthandheritage.heritage.artifice.ArtificeServer;
-import dev.g1ee.hearthandheritage.network.HeritageChoosePayload;
-import dev.g1ee.hearthandheritage.platform.Net;
-import dev.g1ee.hearthandheritage.platform.PlayerData;
+import dev.g1ee.hearthandheritage.ability.AbilityServer;
+import dev.g1ee.hearthandheritage.config.HearthConfig;
+import dev.g1ee.hearthandheritage.network.HeritageSyncPayload;
+import dev.g1ee.hearthandheritage.network.ModNetworking;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -21,53 +23,44 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Server side of heritage assignment: which heritage each player holds, the Operator heritage,
- * the operator's heritage choice, and the basic-pool roll.
+ * Server side of heritage assignment.
  *
  * <ul>
- *   <li>Operator = the player has the gamemaster permission (level 2+, {@link Permissions#COMMANDS_GAMEMASTER}).
- *       /op grants the server's op-permission-level (4 by default), which includes it.</li>
- *   <li>Operators hold {@link Heritages#OPERATOR} (tier Ascended) and can choose any other registered
- *       heritage from the heritage menu. The choice persists (attachment) while they stay an operator.</li>
- *   <li>The Artifice owner always keeps Artifice and its vault; when not an operator their heritage is
- *       Artifice, never a roll.</li>
- *   <li>Losing operator (or first join without a heritage) rolls from {@link Heritages#basicPool()};
- *       with the pool empty the player ends up with no heritage.</li>
+ *   <li>Operator = the player has the gamemaster permission ({@link Permissions#COMMANDS_GAMEMASTER}).
+ *       Operators hold {@link Heritages#OPERATOR} (Ascended) and can pick any other heritage from the
+ *       heritage panel. The pick is kept while they stay an operator.</li>
+ *   <li>Artifice owners (listed in the config) hold Artifice whenever they are not operators.</li>
+ *   <li>Everyone else rolls from the basic pool on first join and when they lose operator; with the
+ *       pool empty they have no heritage.</li>
  * </ul>
  *
- * <p>Everything that changes a player's heritage is private to this class and server-side. The only
- * public entry points are {@link #init()}, read-only getters, the permission-change refresh (which
- * just re-derives state from the server's own permission data) and development-only test hooks.
+ * Everything that changes a heritage is private to this class and runs on the server.
  */
 public final class HeritageServer {
-	/** The player's own heritage id (Operator while an operator). Persistent, survives death. */
-	private static final PlayerData.Key<Identifier> HERITAGE = PlayerData.persistent("heritage", Identifier.CODEC, null);
+	/** The player's own heritage (Operator while an operator). */
+	private static final AttachmentType<Identifier> HERITAGE = AttachmentRegistry.create(HearthAndHeritage.id("heritage"),
+			builder -> builder.persistent(Identifier.CODEC).copyOnDeath());
+	/** The operator's pick in the heritage panel; cleared when they lose operator. */
+	private static final AttachmentType<Identifier> OPERATOR_CHOICE = AttachmentRegistry.create(HearthAndHeritage.id("operator_choice"),
+			builder -> builder.persistent(Identifier.CODEC).copyOnDeath());
 
-	/** The operator's heritage-menu choice. Persistent, survives death; cleared when they lose operator. */
-	private static final PlayerData.Key<Identifier> OPERATOR_CHOICE = PlayerData.persistent("operator_choice", Identifier.CODEC, null);
-
-	/** Fallback operator re-check interval (ticks), for permission changes that bypass /op and /deop. */
+	/** Fallback operator re-check interval in ticks, for permission changes that bypass /op and /deop. */
 	private static final int RECHECK_INTERVAL = 20;
 
-	private static boolean initialized;
-	/** Player entities that went through JOIN (or were copied from one on respawn). */
+	/** Players that went through JOIN (or were copied from one on respawn). */
 	private static final Set<ServerPlayer> JOINED = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
 	private HeritageServer() {
 	}
 
-	public static synchronized void init() {
-		if (initialized) {
-			return;
-		}
-		initialized = true;
-		Net.serverbound(HeritageChoosePayload.TYPE, HeritageChoosePayload.CODEC, (payload, player) -> onChoose(player, payload.heritage().orElse(null)));
-		// Registered after ArtificeServer's join listener (callbacks run in registration order).
+	public static void init() {
+		ModNetworking.onHeritageChoose(HeritageServer::onChoose);
+		HeritageCommands.init();
 		ServerPlayerEvents.JOIN.register(player -> {
 			JOINED.add(player);
 			refresh(player, true);
 		});
-		ServerPlayerEvents.COPY_FROM.register(HeritageServer::onCopy);
+		ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> JOINED.add(newPlayer));
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % RECHECK_INTERVAL == 0) {
 				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -77,125 +70,121 @@ public final class HeritageServer {
 		});
 	}
 
-	// --- reads -----------------------------------------------------------------------------------
+	// --- reads ------------------------------------------------------------------------------------
 
-	/** Whether the player has operator permission right now (live, from the server's permission data). */
 	public static boolean isOperator(ServerPlayer player) {
 		return !(player instanceof FakePlayer) && player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
+	public static boolean isArtificeOwner(ServerPlayer player) {
+		return !(player instanceof FakePlayer) && HearthConfig.artificeOwners().contains(player.getUUID());
+	}
+
 	/** The player's own heritage (Operator for operators), or null. */
 	public static @Nullable Identifier heritage(ServerPlayer player) {
-		return HERITAGE.get(player);
+		return player.getAttached(HERITAGE);
 	}
 
-	/** The operator's heritage-menu choice, or null (also null for non-operators). */
+	/** The operator's pick in the heritage panel, or null (always null for non-operators). */
 	public static @Nullable Identifier operatorChoice(ServerPlayer player) {
-		return Heritages.OPERATOR.id().equals(HERITAGE.get(player)) ? OPERATOR_CHOICE.get(player) : null;
+		return Heritages.OPERATOR.id().equals(heritage(player)) ? player.getAttached(OPERATOR_CHOICE) : null;
 	}
 
-	/** The heritage whose abilities the player is using: the operator's choice, or their own heritage. */
-	public static @Nullable Identifier activeHeritage(ServerPlayer player) {
-		Identifier own = HERITAGE.get(player);
-		return Heritages.OPERATOR.id().equals(own) ? OPERATOR_CHOICE.get(player) : own;
+	/** The heritage whose abilities the player uses: the operator's pick, or their own heritage. */
+	public static @Nullable Heritage activeHeritage(ServerPlayer player) {
+		Identifier own = heritage(player);
+		return Heritages.get(Heritages.OPERATOR.id().equals(own) ? player.getAttached(OPERATOR_CHOICE) : own);
 	}
 
-	// --- permission changes ----------------------------------------------------------------------
+	public static @Nullable HeritageTier tier(ServerPlayer player) {
+		// Tiers are not tracked per player yet: only Operator has a known tier.
+		return Heritages.OPERATOR.id().equals(heritage(player)) ? Heritages.OPERATOR_TIER : null;
+	}
 
-	/**
-	 * Re-derives the player's heritage from their current permissions. Called by the PlayerList mixin
-	 * whenever vanilla (re)sends a player's permission level (/op, /deop, join), and every second as a
-	 * fallback. Idempotent: it only reads authoritative server state.
-	 */
+	// --- permission changes -----------------------------------------------------------------------
+
+	/** Called whenever vanilla (re)sends a player's permission level (/op, /deop, join). */
 	public static void onPermissionsChanged(ServerPlayer player) {
 		if (JOINED.contains(player)) {
 			refresh(player, false); // before JOIN, the JOIN listener does it
 		}
 	}
 
-	private static void refresh(ServerPlayer player, boolean joining) {
+	/** Re-derives the player's heritage from permissions and the config. Idempotent. */
+	public static void refresh(ServerPlayer player, boolean joining) {
 		if (player instanceof FakePlayer || player.isRemoved() && !joining) {
 			return;
 		}
+		Heritage before = activeHeritage(player);
 		boolean operator = isOperator(player);
-		boolean owner = ArtificeServer.isArtificeOwner(player);
-		Identifier own = HERITAGE.get(player);
+		boolean owner = isArtificeOwner(player);
+		Identifier own = heritage(player);
 		boolean changed = false;
 		if (operator) {
 			if (!Heritages.OPERATOR.id().equals(own)) {
-				ArtificeServer.deactivate(player);
-				OPERATOR_CHOICE.remove(player);
-				HERITAGE.set(player, Heritages.OPERATOR.id());
+				player.removeAttached(OPERATOR_CHOICE);
+				player.setAttached(HERITAGE, Heritages.OPERATOR.id());
 				HearthAndHeritage.LOGGER.info("{} is an operator: heritage set to Operator.", player.getPlainTextName());
 				changed = true;
-			} else if (OPERATOR_CHOICE.get(player) != null && !Heritages.isChoosableByOperators(OPERATOR_CHOICE.get(player))) {
-				ArtificeServer.deactivate(player);
-				OPERATOR_CHOICE.remove(player); // a heritage that no longer exists
+			} else if (player.getAttached(OPERATOR_CHOICE) != null && !Heritages.isChoosableByOperators(player.getAttached(OPERATOR_CHOICE))) {
+				player.removeAttached(OPERATOR_CHOICE); // a heritage that no longer exists
 				changed = true;
 			}
 		} else if (Heritages.OPERATOR.id().equals(own)) {
-			// Lost operator.
-			ArtificeServer.deactivate(player);
-			OPERATOR_CHOICE.remove(player);
+			player.removeAttached(OPERATOR_CHOICE);
 			if (owner) {
-				HERITAGE.set(player, Heritages.ARTIFICE.id());
+				player.setAttached(HERITAGE, Heritages.ARTIFICE.id());
 			} else {
 				roll(player);
 			}
-			HearthAndHeritage.LOGGER.info("{} is no longer an operator: heritage is now {}.", player.getPlainTextName(), HERITAGE.get(player));
+			HearthAndHeritage.LOGGER.info("{} is no longer an operator: heritage is now {}.", player.getPlainTextName(), heritage(player));
 			changed = true;
 		} else if (owner) {
 			if (!Heritages.ARTIFICE.id().equals(own)) {
-				HERITAGE.set(player, Heritages.ARTIFICE.id());
+				player.setAttached(HERITAGE, Heritages.ARTIFICE.id());
 				changed = true;
 			}
 		} else if (Heritages.ARTIFICE.id().equals(own)) {
-			HearthAndHeritage.LOGGER.warn("Removed Artifice from {}: it is locked to its owner.", player.getPlainTextName());
-			ArtificeServer.deactivate(player);
-			HERITAGE.remove(player);
+			HearthAndHeritage.LOGGER.info("Removed Artifice from {}: they are not a configured owner.", player.getPlainTextName());
+			player.removeAttached(HERITAGE);
 			roll(player);
 			changed = true;
 		} else if (own != null && Heritages.get(own) == null) {
-			HERITAGE.remove(player); // a heritage that no longer exists
+			player.removeAttached(HERITAGE); // a heritage that no longer exists
 			roll(player);
 			changed = true;
 		} else if (own == null && joining) {
-			roll(player); // first join (or still no heritage): same roll as losing operator
+			roll(player);
 			changed = true;
 		}
-		if (changed || joining) {
-			ArtificeServer.sync(player);
+		if (changed) {
+			afterChange(player, before);
+		} else if (joining) {
+			sync(player);
 		}
 	}
 
-	/** First-join / de-op roll from the basic pool. With the pool empty the player gets no heritage. */
 	private static void roll(ServerPlayer player) {
 		Optional<Heritage> rolled = Heritages.rollBasic(player.getRandom());
 		if (rolled.isPresent()) {
-			HERITAGE.set(player, rolled.get().id());
+			player.setAttached(HERITAGE, rolled.get().id());
 		} else {
-			HERITAGE.remove(player);
+			player.removeAttached(HERITAGE);
 		}
 	}
 
-	private static void onCopy(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive) {
-		// Fabric copies both attachments (copyOnDeath); re-copy defensively in case of listener order.
-		JOINED.add(newPlayer);
-		Identifier heritage = HERITAGE.get(oldPlayer);
-		if (heritage != null && !HERITAGE.has(newPlayer)) {
-			HERITAGE.set(newPlayer, heritage);
+	private static void afterChange(ServerPlayer player, @Nullable Heritage before) {
+		if (!Objects.equals(before, activeHeritage(player))) {
+			AbilityServer.onHeritageChanged(player);
 		}
-		Identifier choice = OPERATOR_CHOICE.get(oldPlayer);
-		if (choice != null && !OPERATOR_CHOICE.has(newPlayer)) {
-			OPERATOR_CHOICE.set(newPlayer, choice);
-		}
+		sync(player);
 	}
 
-	// --- the operator's choice -------------------------------------------------------------------
+	// --- the operator's pick ----------------------------------------------------------------------
 
 	private static void onChoose(ServerPlayer player, @Nullable Identifier choice) {
 		refresh(player, false);
-		if (!isOperator(player) || !Heritages.OPERATOR.id().equals(HERITAGE.get(player))) {
+		if (!isOperator(player) || !Heritages.OPERATOR.id().equals(heritage(player))) {
 			HearthAndHeritage.LOGGER.warn("Rejected heritage choice {} from non-operator {}", choice, player.getPlainTextName());
 			return;
 		}
@@ -203,21 +192,30 @@ public final class HeritageServer {
 			HearthAndHeritage.LOGGER.warn("Rejected unknown heritage choice {} from {}", choice, player.getPlainTextName());
 			return;
 		}
-		if (Objects.equals(choice, OPERATOR_CHOICE.get(player))) {
-			ArtificeServer.sync(player);
+		if (Objects.equals(choice, player.getAttached(OPERATOR_CHOICE))) {
+			sync(player);
 			return;
 		}
-		// Switching away: turn the current heritage's ability off cleanly first (Artifice keeps its vault).
-		ArtificeServer.deactivate(player);
+		Heritage before = activeHeritage(player);
 		if (choice == null) {
-			OPERATOR_CHOICE.remove(player);
+			player.removeAttached(OPERATOR_CHOICE);
 		} else {
-			OPERATOR_CHOICE.set(player, choice);
+			player.setAttached(OPERATOR_CHOICE, choice);
 		}
-		ArtificeServer.sync(player);
+		afterChange(player, before);
 	}
 
-	// --- development-only test hooks -------------------------------------------------------------
+	// --- sync -------------------------------------------------------------------------------------
+
+	public static void sync(ServerPlayer player) {
+		HeritageTier tier = tier(player);
+		ModNetworking.send(player, new HeritageSyncPayload(
+				Optional.ofNullable(heritage(player)),
+				Optional.ofNullable(tier).map(HeritageTier::number),
+				Optional.ofNullable(operatorChoice(player))));
+	}
+
+	// --- development-only test hooks --------------------------------------------------------------
 
 	private static void requireDevelopment() {
 		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
@@ -236,5 +234,17 @@ public final class HeritageServer {
 		requireDevelopment();
 		JOINED.add(player);
 		refresh(player, true);
+	}
+
+	/** Gives the player a heritage directly, bypassing the rules (until the next refresh changes it). */
+	public static void setHeritageForTest(ServerPlayer player, @Nullable Identifier heritage) {
+		requireDevelopment();
+		Heritage before = activeHeritage(player);
+		if (heritage == null) {
+			player.removeAttached(HERITAGE);
+		} else {
+			player.setAttached(HERITAGE, heritage);
+		}
+		afterChange(player, before);
 	}
 }

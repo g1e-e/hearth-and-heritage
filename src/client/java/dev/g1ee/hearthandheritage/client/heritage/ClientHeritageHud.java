@@ -3,10 +3,8 @@ package dev.g1ee.hearthandheritage.client.heritage;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Client-side holder for what the heritage panel displays. There is no heritage system yet, so this
- * stays empty (null) and the panel shows its empty state. The future heritage sync code should call
- * {@link #set(HeritageHudData)} when the player's heritage, tier or ability buttons change, and
- * {@link #clear()} when they have none.
+ * Client-side holder for what the heritage panel displays, set by {@link ClientHeritage} from the
+ * server's sync. Null when the player has no heritage (the panel then shows its empty state).
  */
 public final class ClientHeritageHud {
 	private static @Nullable HeritageHudData current;
