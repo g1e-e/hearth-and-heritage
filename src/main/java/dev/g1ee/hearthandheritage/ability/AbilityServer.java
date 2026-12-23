@@ -12,6 +12,7 @@ import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.network.AbilityButtonPayload;
 import dev.g1ee.hearthandheritage.network.AbilityStatePayload;
 import dev.g1ee.hearthandheritage.network.AwakeningInputPayload;
+import dev.g1ee.hearthandheritage.network.AwakeningScrollPayload;
 import dev.g1ee.hearthandheritage.network.AwakeningSelectPayload;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -39,6 +40,9 @@ public final class AbilityServer {
 	private static final AttachmentType<AbilityState> STATE = AttachmentRegistry.create(HearthAndHeritage.id("ability_state"),
 			builder -> builder.persistent(AbilityState.CODEC).initializer(AbilityState::new).copyOnDeath());
 
+	/** How often a held channel counts as another use. */
+	private static final int CHANNEL_USE_TICKS = 20;
+
 	private AbilityServer() {
 	}
 
@@ -47,6 +51,7 @@ public final class AbilityServer {
 		ModNetworking.receive(AwakeningSelectPayload.TYPE, (player, payload) -> onSelect(player, payload.slot()));
 		ModNetworking.receive(AwakeningInputPayload.TYPE, (player, payload) ->
 				onInput(player, payload.slot(), payload.button(), payload.pressed(), payload.clientKeys()));
+		ModNetworking.receive(AwakeningScrollPayload.TYPE, (player, payload) -> onScroll(player, payload.up() ? 1 : -1));
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 				tick(player);
@@ -252,13 +257,29 @@ public final class AbilityServer {
 				state.held = held;
 				fire(state, skill, binding, new SkillUse(player, 0, 0));
 			}
+			case InputTrigger.Channel channel -> {
+				if (!channel.action().start(player)) {
+					return;
+				}
+				AbilityState.HeldInput held = new AbilityState.HeldInput(slot, skill, binding, now);
+				held.fired = 1;
+				state.held = held;
+				fire(state, skill, binding, new SkillUse(player, 0, 0));
+			}
 			case InputTrigger.Charge charge -> state.held = new AbilityState.HeldInput(slot, skill, binding, now);
 		}
 		sync(player);
 	}
 
+	static void onScroll(ServerPlayer player, int direction) {
+		AbilityState state = player.getAttached(STATE);
+		if (state != null && state.held != null && state.held.binding.trigger() instanceof InputTrigger.Channel channel) {
+			channel.action().scroll(player, direction);
+		}
+	}
+
 	/**
-	 * Ends a held hold or charge. A charge fires here when {@code release} is true (the button was let
+	 * Ends a held hold, channel or charge. A charge fires here when {@code release} is true (the button was let
 	 * go) and it charged long enough; when the hold is cut short for any other reason it just stops.
 	 */
 	private static void finishHeld(ServerPlayer player, AbilityState state, boolean release) {
@@ -270,6 +291,9 @@ public final class AbilityServer {
 		long now = now(player);
 		int heldTicks = (int) Math.min(Integer.MAX_VALUE, now - held.pressedAt);
 		boolean fired = held.fired > 0;
+		if (held.binding.trigger() instanceof InputTrigger.Channel channel) {
+			channel.action().end(player);
+		}
 		if (release && held.binding.trigger() instanceof InputTrigger.Charge charge && heldTicks >= charge.minTicks() && canAct(player)
 				&& skillIn(player, state, held.slot) == held.skill) {
 			fire(state, held.skill, held.binding, new SkillUse(player, Math.min(heldTicks, charge.maxTicks()), charge.maxTicks()));
@@ -350,6 +374,18 @@ public final class AbilityServer {
 			finishHeld(player, state, false); // cannot act, or the skill left its slot
 			return true;
 		}
+		if (held.binding.trigger() instanceof InputTrigger.Channel channel) {
+			int ticks = (int) (now - held.pressedAt);
+			if (!channel.action().tick(player, ticks)) {
+				finishHeld(player, state, false);
+				return true;
+			}
+			if (ticks >= held.fired * CHANNEL_USE_TICKS) {
+				held.fired++; // keeps counting as use for as long as it is held
+				fire(state, held.skill, held.binding, new SkillUse(player, ticks, 0));
+			}
+			return false;
+		}
 		if (!(held.binding.trigger() instanceof InputTrigger.Hold hold)) {
 			return false;
 		}
@@ -404,6 +440,11 @@ public final class AbilityServer {
 	public static void selectForTest(ServerPlayer player, int slot) {
 		requireDevelopment();
 		onSelect(player, slot);
+	}
+
+	public static void scrollForTest(ServerPlayer player, int direction) {
+		requireDevelopment();
+		onScroll(player, direction);
 	}
 
 	public static void inputForTest(ServerPlayer player, int slot, InputButton button, boolean pressed, int clientKeys) {

@@ -41,7 +41,18 @@ eventually, its own ability on the ability key.
 
 - **World Heart.** The most powerful one. Place a dragon egg on top of an active beacon, which turns the
   beam black, then have any lightning strike within 5 blocks of the egg. The egg becomes the World
-  Heart; the beacon stays. It can be equipped, but has no abilities yet.
+  Heart; the beacon stays.
+  - **Grab** (hold left click). Takes hold of the ground you look at, up to 64 blocks away, and pulls it along
+    your aim, so the path you draw is the shape you get. It also moves outward by itself, exponentially
+    faster: under a block in the first second, about 3 after two, 20 after three, and 128 blocks from you,
+    where it stops, after four. Let go to leave the terrain as it is.
+  - Scroll while holding to change the size, from a single block to a hillside.
+  - Terrain moving faster than 10 blocks per second hurts and throws whatever it hits. Slower, it only pushes.
+  - Every block is dug out of the ground around the place you grabbed. A spike through the air gets thinner as
+    it runs out; terrain dragged along the ground keeps drawing more.
+  - Only natural ground moves (block tag `hearth_and_heritage:world_heart_ground`). Chests, buildings, trees
+    and bedrock stay, and so does the ground right under them. Sand and gravel are pressed into sandstone
+    and andesite so they hold.
 
 ## Config
 
@@ -50,9 +61,24 @@ eventually, its own ability on the ability key.
 ```json
 {
   "artificeOwners": ["0aee8800-bc21-4eea-81f5-f188daf537ef"],
-  "attunementHours": 25.0
+  "attunementHours": 25.0,
+  "worldHeartGrab": {
+    "reach": 128.0,
+    "launchSeconds": 4.0,
+    "acceleration": 1.865,
+    "grabRange": 64.0,
+    "maxRadius": 16.0,
+    "safeSpeed": 10.0,
+    "damagePerSpeed": 0.25,
+    "maxDamage": 40.0,
+    "blocksPerTick": 3000
+  }
 }
 ```
+
+The grab moves out by `a * (e^(acceleration * t) - 1)` blocks in `t` seconds, reaching `reach` at
+`launchSeconds`. A higher `acceleration` means a slower start and a more sudden launch. It also stops where the
+simulation distance ends, so 128 blocks needs a simulation distance of at least 9 chunks.
 
 Reload it in game with `/hearth_and_heritage reload` (admin permission).
 
@@ -83,6 +109,9 @@ Artifacts.register(Artifact.of(id("some_artifact"), Items.SOME_ITEM, List.of(
         InputBinding.on(InputButton.USE).when(InputConditions.SNEAKING).tap(use -> second(use.player()))),
         List.of(somePassive), 1.0));
 ```
+
+For something that runs from press to release, bind a `HeldAction` with `.channel(...)`; the scroll wheel goes to
+it while it is held. The World Heart's grab (`worldheart/GrabServer`) is one.
 
 New conditions are added once in `InputConditions` and reused by every skill. See
 `src/gametest/.../TestContent.java` for one working example of each ability kind.

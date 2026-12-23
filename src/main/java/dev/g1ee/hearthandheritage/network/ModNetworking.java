@@ -25,6 +25,7 @@ public final class ModNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(HeritageChoosePayload.TYPE, HeritageChoosePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AbilityButtonPayload.TYPE, AbilityButtonPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningSelectPayload.TYPE, AwakeningSelectPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(AwakeningScrollPayload.TYPE, AwakeningScrollPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningInputPayload.TYPE, AwakeningInputPayload.CODEC);
 	}
 

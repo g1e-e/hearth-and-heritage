@@ -18,7 +18,8 @@
 		"fabric-client-gametest": [
 			"dev.g1ee.hearthandheritage.test.ClientSmokeTest",
 			"dev.g1ee.hearthandheritage.test.ClientKindlingTest",
-			"dev.g1ee.hearthandheritage.test.ClientWorldHeartTest"
+			"dev.g1ee.hearthandheritage.test.ClientWorldHeartTest",
+			"dev.g1ee.hearthandheritage.test.ClientGrabTest"
 		]
 	},
 	"depends": {
