@@ -11,10 +11,12 @@
 		"fabric-gametest": [
 			"dev.g1ee.hearthandheritage.test.HeritageGameTests",
 			"dev.g1ee.hearthandheritage.test.AbilityGameTests",
-			"dev.g1ee.hearthandheritage.test.AwakeningGameTests"
+			"dev.g1ee.hearthandheritage.test.AwakeningGameTests",
+			"dev.g1ee.hearthandheritage.test.KindlingGameTests"
 		],
 		"fabric-client-gametest": [
-			"dev.g1ee.hearthandheritage.test.ClientSmokeTest"
+			"dev.g1ee.hearthandheritage.test.ClientSmokeTest",
+			"dev.g1ee.hearthandheritage.test.ClientKindlingTest"
 		]
 	},
 	"depends": {

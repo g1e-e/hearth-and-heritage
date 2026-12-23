@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import net.fabricmc.loader.api.FabricLoader;
@@ -27,6 +28,9 @@ public final class HearthConfig {
 
 	private static volatile Set<UUID> artificeOwners = Set.of(UUID.fromString(DEFAULT_ARTIFICE_OWNER));
 
+	private static final double DEFAULT_ATTUNEMENT_HOURS = 25.0;
+	private static volatile double attunementHours = DEFAULT_ATTUNEMENT_HOURS;
+
 	private HearthConfig() {
 	}
 
@@ -34,6 +38,8 @@ public final class HearthConfig {
 	private static final class Data {
 		/** Player UUIDs that hold the unique Artifice heritage. */
 		List<String> artificeOwners = new ArrayList<>(List.of(DEFAULT_ARTIFICE_OWNER));
+		/** Hours of real use a Kindling needs to attune to an artifact (before the artifact's own factor). */
+		double attunementHours = DEFAULT_ATTUNEMENT_HOURS;
 	}
 
 	public static Path path() {
@@ -44,15 +50,22 @@ public final class HearthConfig {
 	public static synchronized void load() {
 		Path path = path();
 		Data data = new Data();
+		boolean write = false;
 		try {
 			if (Files.exists(path)) {
 				try (Reader reader = Files.newBufferedReader(path)) {
-					Data read = GSON.fromJson(reader, Data.class);
+					JsonElement json = GSON.fromJson(reader, JsonElement.class);
+					Data read = GSON.fromJson(json, Data.class);
 					if (read != null) {
 						data = read;
+						// A file from an older version: add the settings it is missing so they can be found.
+						write = !json.getAsJsonObject().has("attunementHours");
 					}
 				}
 			} else {
+				write = true;
+			}
+			if (write) {
 				Files.createDirectories(path.getParent());
 				try (Writer writer = Files.newBufferedWriter(path)) {
 					GSON.toJson(data, writer);
@@ -63,6 +76,12 @@ public final class HearthConfig {
 			return;
 		}
 		artificeOwners = parseOwners(data.artificeOwners);
+		if (data.attunementHours > 0.0) {
+			attunementHours = data.attunementHours;
+		} else {
+			HearthAndHeritage.LOGGER.warn("Ignoring attunementHours {} in {}: it must be above 0", data.attunementHours, path);
+			attunementHours = DEFAULT_ATTUNEMENT_HOURS;
+		}
 	}
 
 	private static Set<UUID> parseOwners(List<String> values) {
@@ -82,6 +101,10 @@ public final class HearthConfig {
 
 	public static Set<UUID> artificeOwners() {
 		return artificeOwners;
+	}
+
+	public static double attunementHours() {
+		return attunementHours;
 	}
 
 	/** Replaces the owner list in memory only (for GameTests). */

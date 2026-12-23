@@ -10,8 +10,7 @@ import java.util.Map;
 
 /**
  * Every ability, by id. Register during mod initialization on both sides (the client needs awakening
- * skills to decide which clicks to take over), then point a heritage at the id. No heritage has
- * abilities yet.
+ * skills to decide which clicks to take over), then point a heritage at the id.
  */
 public final class Abilities {
 	private static final Map<Identifier, Ability> BY_ID = new LinkedHashMap<>();

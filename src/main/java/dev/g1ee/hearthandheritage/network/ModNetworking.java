@@ -20,6 +20,8 @@ public final class ModNetworking {
 	public static void init() {
 		PayloadTypeRegistry.clientboundPlay().register(HeritageSyncPayload.TYPE, HeritageSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AbilityStatePayload.TYPE, AbilityStatePayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(KindlingSyncPayload.TYPE, KindlingSyncPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(KindlingRevertPayload.TYPE, KindlingRevertPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(HeritageChoosePayload.TYPE, HeritageChoosePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AbilityButtonPayload.TYPE, AbilityButtonPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningSelectPayload.TYPE, AwakeningSelectPayload.CODEC);

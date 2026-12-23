@@ -9,7 +9,9 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Draws the awakening hotbar while awakened: each skill's icon, a vanilla-style cooldown shade over
@@ -31,21 +33,29 @@ final class AwakeningHud {
 		if (player == null || awakening == null || minecraft.options.hideGui || player.isSpectator()) {
 			return;
 		}
-		int slots = awakening.skills().size();
+		List<Optional<AwakeningSkill>> skills = awakening.slots(player);
+		int slots = skills.size();
+		if (slots == 0) {
+			return;
+		}
+		boolean separate = awakening.firstSlotSeparate(player);
 		int x0 = AwakeningHotbar.barX(graphics.guiWidth());
-		int y0 = AwakeningHotbar.barY(minecraft, player, graphics.guiHeight(), slots);
-		AwakeningHotbar.drawBar(graphics, x0, y0, slots, ClientAbilities.selectedSlot());
+		int y0 = AwakeningHotbar.barY(minecraft, player, graphics.guiHeight(), slots, separate);
+		AwakeningHotbar.draw(graphics, x0, y0, slots, separate, ClientAbilities.selectedSlot());
 
 		int x = AwakeningHotbar.itemX(graphics.guiWidth());
 		for (int i = 0; i < slots; i++) {
-			AwakeningSkill skill = awakening.skills().get(i);
-			int y = AwakeningHotbar.itemY(y0, i);
+			AwakeningSkill skill = skills.get(i).orElse(null);
+			if (skill == null) {
+				continue;
+			}
+			int y = AwakeningHotbar.itemY(y0, i, separate);
 			ItemStack icon = ICONS.computeIfAbsent(skill, s -> s.icon().get());
 			graphics.item(player, icon, x, y, 100 + i);
 
-			int left = ClientAbilities.skillCooldown(i);
-			if (left > 0 && skill.cooldownTicks() > 0) {
-				int height = Math.clamp((int) Math.ceil(16.0 * left / skill.cooldownTicks()), 1, 16);
+			float cooldown = ClientAbilities.skillCooldownFraction(i);
+			if (cooldown > 0.0F) {
+				int height = Math.clamp((int) Math.ceil(16.0 * cooldown), 1, 16);
 				graphics.fill(x, y + 16 - height, x + 16, y + 16, COOLDOWN_SHADE);
 			}
 			float charge = ClientAbilities.chargeProgress(i);

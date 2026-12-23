@@ -1,6 +1,7 @@
 package dev.g1ee.hearthandheritage.heritage;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.kindling.Kindling;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import org.jspecify.annotations.Nullable;
@@ -10,9 +11,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Every heritage that exists. Artifice is unique (see {@link HeritageServer#isArtificeOwner}) and
+ * Every heritage that exists. Artifice is unique (see {@link HeritageServer#isArtificeOwner}), so is
+ * {@link Kindling} (which registers itself), and
  * Operator is held by every server operator. The basic pool, which first-join and de-op rolls draw
  * from, is empty until basic heritages are added with {@link #registerBasic}.
  */
@@ -52,14 +55,17 @@ public final class Heritages {
 		return List.copyOf(BY_ID.values());
 	}
 
-	/** What an operator can pick from the heritage panel: every heritage except Operator itself. */
-	public static List<Heritage> choosableByOperators() {
-		return BY_ID.values().stream().filter(heritage -> heritage != OPERATOR).toList();
+	/**
+	 * What this operator can pick from the heritage panel: every heritage except Operator itself, and
+	 * Kindling only if it is theirs.
+	 */
+	public static List<Heritage> choosableBy(UUID operator) {
+		return BY_ID.values().stream().filter(heritage -> isChoosableBy(operator, heritage.id())).toList();
 	}
 
-	public static boolean isChoosableByOperators(@Nullable Identifier id) {
+	public static boolean isChoosableBy(UUID operator, @Nullable Identifier id) {
 		Heritage heritage = get(id);
-		return heritage != null && heritage != OPERATOR;
+		return heritage != null && heritage != OPERATOR && (!Kindling.ID.equals(heritage.id()) || Kindling.isOwner(operator));
 	}
 
 	public static List<Heritage> basicPool() {

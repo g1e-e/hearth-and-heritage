@@ -5,10 +5,12 @@
 	"client": [
 		"AbstractRecipeBookScreenAccessor",
 		"AbstractRecipeBookScreenMixin",
+		"CreativeModeInventoryScreenMixin",
 		"EffectsInInventoryMixin",
 		"ImageButtonAccessor",
 		"InventoryScreenMixin",
-		"MinecraftMixin"
+		"MinecraftMixin",
+		"SlotAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

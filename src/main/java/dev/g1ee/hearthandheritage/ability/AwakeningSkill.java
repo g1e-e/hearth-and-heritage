@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * One slot of an awakening's vertical hotbar: a name, an icon, a cooldown and the input bindings that
@@ -23,6 +24,24 @@ public record AwakeningSkill(Identifier id, Supplier<ItemStack> icon, int cooldo
 		if (bindings.isEmpty()) {
 			throw new IllegalArgumentException("Skill " + id + " has no bindings");
 		}
+	}
+
+	/** The id this binding's cooldown runs under: its own if it has one, otherwise the whole skill's. */
+	public Identifier cooldownId(InputBinding binding) {
+		return binding.cooldown().map(InputBinding.Cooldown::id).orElse(id);
+	}
+
+	public int cooldownTicks(InputBinding binding) {
+		return binding.cooldown().map(InputBinding.Cooldown::ticks).orElse(cooldownTicks);
+	}
+
+	/** The longest cooldown running on this skill, its bindings' own included. */
+	public long longestCooldown(ToLongFunction<Identifier> cooldownLeft) {
+		long longest = cooldownLeft.applyAsLong(id);
+		for (InputBinding binding : bindings) {
+			longest = Math.max(longest, cooldownLeft.applyAsLong(cooldownId(binding)));
+		}
+		return longest;
 	}
 
 	public Component displayName() {

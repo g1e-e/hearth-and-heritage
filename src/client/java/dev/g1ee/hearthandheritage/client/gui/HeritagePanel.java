@@ -49,13 +49,19 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private static final Component NO_HERITAGE = Component.translatable("heritage.hearth_and_heritage.none");
 	private static final Component NO_TIER = Component.translatable("heritage.hearth_and_heritage.tier.none");
 
-	private static final int INNER_X = 8;
 	private static final int INNER_WIDTH = WIDTH - 16;
 	private static final int NAME_Y = 10;
 	private static final int BUTTONS_Y = 48;
 	private static final int BUTTON_HEIGHT = 20;
+	/** Leaves a gap between the buttons and the panel's frame. */
+	private static final int BUTTON_X = 13;
+	private static final int BUTTON_WIDTH = WIDTH - 2 * BUTTON_X;
 	private static final int BUTTON_STEP = 22;
 	private static final int BUTTONS_PER_PAGE = 4;
+	/** With the attunement shown there is room for three buttons under it. */
+	private static final int ATTUNEMENT_Y = 48;
+	private static final int BUTTONS_Y_WITH_ATTUNEMENT = ATTUNEMENT_Y + AttunementSection.HEIGHT + 4;
+	private static final int BUTTONS_PER_PAGE_WITH_ATTUNEMENT = 3;
 
 	private static final int NAME_COLOR = 0xFFFFFFFF;
 	private static final int TIER_COLOR = 0xFFA0A0A0;
@@ -89,6 +95,15 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 		layoutButtons();
 	}
 
+	private static boolean showsAttunement() {
+		HeritageHudData data = ClientHeritageHud.get();
+		return data != null && data.attunement();
+	}
+
+	private static int buttonsPerPage() {
+		return showsAttunement() ? BUTTONS_PER_PAGE_WITH_ATTUNEMENT : BUTTONS_PER_PAGE;
+	}
+
 	public int getX() {
 		return x;
 	}
@@ -115,7 +130,7 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	}
 
 	private int pageCount() {
-		return Math.max(1, (abilityButtons.size() + BUTTONS_PER_PAGE - 1) / BUTTONS_PER_PAGE);
+		return Math.max(1, (abilityButtons.size() + buttonsPerPage() - 1) / buttonsPerPage());
 	}
 
 	private void turnPage(int delta) {
@@ -135,7 +150,7 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 		if (data != null) {
 			for (HeritageHudButton entry : data.buttons()) {
 				Button button = Button.builder(labelFor(entry), b -> entry.onPress().run())
-					.bounds(0, 0, INNER_WIDTH, BUTTON_HEIGHT)
+					.bounds(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT)
 					.build();
 				if (entry.tooltip() != null) {
 					button.setTooltip(Tooltip.create(entry.tooltip()));
@@ -155,13 +170,15 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	}
 
 	private void layoutButtons() {
+		int perPage = buttonsPerPage();
+		int buttonsY = showsAttunement() ? BUTTONS_Y_WITH_ATTUNEMENT : BUTTONS_Y;
 		for (int i = 0; i < abilityButtons.size(); i++) {
 			Button button = abilityButtons.get(i);
-			int indexOnPage = i - page * BUTTONS_PER_PAGE;
-			boolean onPage = indexOnPage >= 0 && indexOnPage < BUTTONS_PER_PAGE;
+			int indexOnPage = i - page * perPage;
+			boolean onPage = indexOnPage >= 0 && indexOnPage < perPage;
 			button.visible = onPage;
-			button.setSize(INNER_WIDTH, BUTTON_HEIGHT);
-			button.setPosition(x + INNER_X, y + BUTTONS_Y + BUTTON_STEP * Math.max(0, indexOnPage));
+			button.setSize(BUTTON_WIDTH, BUTTON_HEIGHT);
+			button.setPosition(x + BUTTON_X, y + buttonsY + BUTTON_STEP * Math.max(0, indexOnPage));
 		}
 		// Same arrow positions the vanilla recipe book page uses.
 		forwardButton.setPosition(x + 93, y + 137);
@@ -229,6 +246,9 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 				// Fits between the tier line and the ability buttons (y 48).
 				FormattedCharSequence subtitle = font.split(data.subtitle(), INNER_WIDTH).getFirst();
 				drawCentered(graphics, subtitle, tierY + 11, ASCENDED_COLOR);
+			}
+			if (data.attunement()) {
+				AttunementSection.draw(graphics, font, x + WIDTH / 2, y + ATTUNEMENT_Y);
 			}
 		}
 	}

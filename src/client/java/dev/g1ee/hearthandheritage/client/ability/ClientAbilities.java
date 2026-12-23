@@ -50,7 +50,11 @@ public final class ClientAbilities {
 	private static int stacks;
 	private static @Nullable AwakeningAbility awakening;
 	private static int selected;
+	/** The last selected slot that is not the separate one, counted without it. */
+	private static int barSlot;
 	private static int[] skillCooldowns = new int[0];
+	/** What each running cooldown started at, for drawing how much of it is left. */
+	private static int[] skillCooldownTotals = new int[0];
 
 	/** Clicks taken over from vanilla until released, with the binding they matched and when they were pressed. */
 	private static final Map<InputButton, Held> CAPTURED = new EnumMap<>(InputButton.class);
@@ -81,7 +85,11 @@ public final class ClientAbilities {
 				delta += 9;
 			}
 			if (delta != 0) {
-				select(Math.floorMod(selected + Integer.signum(delta), current.skills().size()));
+				LocalPlayer player = Minecraft.getInstance().player;
+				int slots = player == null ? 0 : barSlots(current, player);
+				if (slots > 0) {
+					select(current.firstSlot(player) + Math.floorMod(barSlot + Integer.signum(delta), slots));
+				}
 			}
 			return false; // the vanilla hotbar selection stays put while awakened
 		});
@@ -96,11 +104,22 @@ public final class ClientAbilities {
 		cooldown = payload.cooldown();
 		stacks = payload.stacks();
 		awakening = payload.awakened() && ability instanceof AwakeningAbility a ? a : null;
-		selected = awakening == null ? 0 : Math.floorMod(payload.selected(), awakening.skills().size());
+		selected = awakening == null ? 0 : Math.max(0, payload.selected());
+		if (awakening == null) {
+			barSlot = 0;
+		} else {
+			rememberBarSlot(awakening, Minecraft.getInstance().player);
+		}
 		List<Integer> cooldowns = payload.skillCooldowns();
+		int[] before = skillCooldowns;
+		int[] totalsBefore = skillCooldownTotals;
 		skillCooldowns = new int[cooldowns.size()];
+		skillCooldownTotals = new int[cooldowns.size()];
 		for (int i = 0; i < skillCooldowns.length; i++) {
 			skillCooldowns[i] = cooldowns.get(i);
+			// More than was left (plus a little lag) means a new cooldown started.
+			boolean running = before.length == skillCooldowns.length && skillCooldowns[i] <= before[i] + 2;
+			skillCooldownTotals[i] = running ? Math.max(totalsBefore[i], skillCooldowns[i]) : skillCooldowns[i];
 		}
 		if (awakening == null) {
 			CAPTURED.clear();
@@ -116,7 +135,9 @@ public final class ClientAbilities {
 		stacks = 0;
 		awakening = null;
 		selected = 0;
+		barSlot = 0;
 		skillCooldowns = new int[0];
+		skillCooldownTotals = new int[0];
 		CAPTURED.clear();
 	}
 
@@ -149,6 +170,45 @@ public final class ClientAbilities {
 		}
 	}
 
+	/** How many slots there are besides the separate one. */
+	private static int barSlots(AwakeningAbility current, LocalPlayer player) {
+		return current.slots(player).size() - current.firstSlot(player);
+	}
+
+	private static void rememberBarSlot(AwakeningAbility current, @Nullable LocalPlayer player) {
+		if (player != null && selected >= current.firstSlot(player)) {
+			barSlot = selected - current.firstSlot(player);
+		}
+	}
+
+	/**
+	 * Called before vanilla handles key presses in the world. While awakened, the hotbar number keys
+	 * select the awakening's slots (keys past its last slot stay vanilla), and the swap-offhand key
+	 * selects the separate slot or, when it is selected, goes back to the slot before it.
+	 */
+	public static void handleSelectKeys(Minecraft minecraft) {
+		AwakeningAbility current = awakening;
+		LocalPlayer player = minecraft.player;
+		if (current == null || player == null || player.isSpectator()) {
+			return;
+		}
+		int first = current.firstSlot(player);
+		if (first > 0) {
+			while (minecraft.options.keySwapOffhand.consumeClick()) {
+				select(selected < first ? first + Math.clamp(barSlot, 0, Math.max(0, barSlots(current, player) - 1)) : 0);
+			}
+		}
+		if (player.hasInfiniteMaterials() && (minecraft.options.keySaveHotbarActivator.isDown() || minecraft.options.keyLoadHotbarActivator.isDown())) {
+			return; // creative's save and load toolbar keys
+		}
+		int keys = Math.min(barSlots(current, player), minecraft.options.keyHotbarSlots.length);
+		for (int i = 0; i < keys; i++) {
+			while (minecraft.options.keyHotbarSlots[i].consumeClick()) {
+				select(first + i);
+			}
+		}
+	}
+
 	private static void select(int slot) {
 		if (slot == selected) {
 			return;
@@ -158,6 +218,9 @@ public final class ClientAbilities {
 		}
 		CAPTURED.clear();
 		selected = slot;
+		if (awakening != null) {
+			rememberBarSlot(awakening, Minecraft.getInstance().player);
+		}
 		ClientNet.send(new AwakeningSelectPayload(slot));
 	}
 
@@ -187,13 +250,18 @@ public final class ClientAbilities {
 			return false;
 		}
 		int keys = minecraft.options.keyJump.isDown() ? ClientKey.JUMP.bit() : 0;
-		AwakeningSkill skill = current.skills().get(selected);
+		List<Optional<AwakeningSkill>> slots = current.slots(player);
+		AwakeningSkill skill = selected < slots.size() ? slots.get(selected).orElse(null) : null;
+		if (skill == null) {
+			return false; // an empty slot: the click stays vanilla
+		}
 		Optional<InputBinding> match = InputMatcher.match(skill.bindings(), button, new InputContext(player, keys));
 		if (match.isEmpty()) {
 			return false;
 		}
 		CAPTURED.put(button, new Held(selected, match.get(), clientTicks));
-		if (selected < skillCooldowns.length && skillCooldowns[selected] == 0) {
+		// The slot shows its longest cooldown; a binding with its own may be ready anyway, so the server decides.
+		if (match.get().cooldown().isPresent() || skillCooldown(selected) == 0) {
 			ClientNet.send(new AwakeningInputPayload(selected, button, true, keys));
 		}
 		return true;
@@ -227,6 +295,12 @@ public final class ClientAbilities {
 
 	public static int skillCooldown(int slot) {
 		return slot < skillCooldowns.length ? skillCooldowns[slot] : 0;
+	}
+
+	/** How much of the slot's running cooldown is left, from 1 down to 0. */
+	public static float skillCooldownFraction(int slot) {
+		int left = skillCooldown(slot);
+		return left <= 0 ? 0.0F : Math.min(1.0F, (float) left / Math.max(1, skillCooldownTotals[slot]));
 	}
 
 	/** How full the charge being held on this slot is (0 to 1), or -1 when none is being held. */

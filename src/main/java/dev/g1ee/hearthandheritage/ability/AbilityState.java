@@ -73,12 +73,14 @@ public final class AbilityState {
 	/** A click being held for a hold or charge binding. */
 	static final class HeldInput {
 		final int slot;
+		final AwakeningSkill skill;
 		final InputBinding binding;
 		final long pressedAt;
 		int fired;
 
-		HeldInput(int slot, InputBinding binding, long pressedAt) {
+		HeldInput(int slot, AwakeningSkill skill, InputBinding binding, long pressedAt) {
 			this.slot = slot;
+			this.skill = skill;
 			this.binding = binding;
 			this.pressedAt = pressedAt;
 		}

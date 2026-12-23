@@ -135,9 +135,14 @@ public final class AbilityServer {
 			}
 			case AwakeningAbility awakening -> {
 				endAwakening(player); // a different awakening (heritage just changed)
+				Component whyNot = awakening.whyNot(player);
+				if (whyNot != null) {
+					player.sendOverlayMessage(whyNot);
+					return;
+				}
 				state.awakening = awakening;
 				state.awakenedAt = now;
-				state.selected = 0;
+				state.selected = awakening.firstSlot(player);
 				state.held = null;
 				awakening.onEnter(player);
 			}
@@ -188,12 +193,27 @@ public final class AbilityServer {
 
 	static void onSelect(ServerPlayer player, int slot) {
 		AbilityState state = player.getAttached(STATE);
-		if (state == null || state.awakening == null || slot < 0 || slot >= state.awakening.skills().size() || slot == state.selected) {
+		if (state == null || state.awakening == null || slot < 0 || slot >= state.awakening.slots(player).size() || slot == state.selected) {
 			return;
 		}
 		finishHeld(player, state, false);
 		state.selected = slot;
 		sync(player);
+	}
+
+	private static @Nullable AwakeningSkill skillIn(ServerPlayer player, AbilityState state, int slot) {
+		if (state.awakening == null) {
+			return null;
+		}
+		List<Optional<AwakeningSkill>> slots = state.awakening.slots(player);
+		return slot >= 0 && slot < slots.size() ? slots.get(slot).orElse(null) : null;
+	}
+
+	private static void fire(AbilityState state, AwakeningSkill skill, InputBinding binding, SkillUse use) {
+		binding.action().accept(use);
+		if (state.awakening != null) {
+			state.awakening.onFired(use.player(), skill);
+		}
 	}
 
 	static void onInput(ServerPlayer player, int slot, InputButton button, boolean pressed, int clientKeys) {
@@ -212,23 +232,27 @@ public final class AbilityServer {
 		if (!canAct(player) || state.held != null) {
 			return;
 		}
-		AwakeningSkill skill = state.awakening.skills().get(slot);
+		AwakeningSkill skill = skillIn(player, state, slot);
+		if (skill == null) {
+			return;
+		}
 		Optional<InputBinding> match = InputMatcher.match(skill.bindings(), button, new InputContext(player, clientKeys));
-		if (match.isEmpty() || state.cooldownLeft(skill.id(), now) > 0) {
+		if (match.isEmpty() || state.cooldownLeft(skill.cooldownId(match.get()), now) > 0) {
 			return;
 		}
 		InputBinding binding = match.get();
 		switch (binding.trigger()) {
 			case InputTrigger.Tap tap -> {
-				binding.action().accept(new SkillUse(player, 0, 0));
-				state.startCooldown(skill.id(), skill.cooldownTicks(), now);
+				fire(state, skill, binding, new SkillUse(player, 0, 0));
+				state.startCooldown(skill.cooldownId(binding), skill.cooldownTicks(binding), now);
 			}
 			case InputTrigger.Hold hold -> {
-				state.held = new AbilityState.HeldInput(slot, binding, now);
-				binding.action().accept(new SkillUse(player, 0, 0));
-				state.held.fired = 1;
+				AbilityState.HeldInput held = new AbilityState.HeldInput(slot, skill, binding, now);
+				held.fired = 1;
+				state.held = held;
+				fire(state, skill, binding, new SkillUse(player, 0, 0));
 			}
-			case InputTrigger.Charge charge -> state.held = new AbilityState.HeldInput(slot, binding, now);
+			case InputTrigger.Charge charge -> state.held = new AbilityState.HeldInput(slot, skill, binding, now);
 		}
 		sync(player);
 	}
@@ -246,13 +270,13 @@ public final class AbilityServer {
 		long now = now(player);
 		int heldTicks = (int) Math.min(Integer.MAX_VALUE, now - held.pressedAt);
 		boolean fired = held.fired > 0;
-		if (release && held.binding.trigger() instanceof InputTrigger.Charge charge && heldTicks >= charge.minTicks() && canAct(player)) {
-			held.binding.action().accept(new SkillUse(player, Math.min(heldTicks, charge.maxTicks()), charge.maxTicks()));
+		if (release && held.binding.trigger() instanceof InputTrigger.Charge charge && heldTicks >= charge.minTicks() && canAct(player)
+				&& skillIn(player, state, held.slot) == held.skill) {
+			fire(state, held.skill, held.binding, new SkillUse(player, Math.min(heldTicks, charge.maxTicks()), charge.maxTicks()));
 			fired = true;
 		}
-		if (fired && state.awakening != null && held.slot < state.awakening.skills().size()) {
-			AwakeningSkill skill = state.awakening.skills().get(held.slot);
-			state.startCooldown(skill.id(), skill.cooldownTicks(), now);
+		if (fired) {
+			state.startCooldown(held.skill.cooldownId(held.binding), held.skill.cooldownTicks(held.binding), now);
 		}
 	}
 
@@ -273,6 +297,13 @@ public final class AbilityServer {
 				return;
 			}
 			awakening.tick(player, awakenedTicks);
+			if (state.awakening == null) {
+				return; // it ended itself
+			}
+			if (state.selected >= awakening.slots(player).size()) {
+				state.selected = awakening.firstSlot(player);
+				changed = true;
+			}
 			changed |= tickHeld(player, state, now);
 		}
 		if (now % 200 == 0) {
@@ -312,12 +343,15 @@ public final class AbilityServer {
 
 	private static boolean tickHeld(ServerPlayer player, AbilityState state, long now) {
 		AbilityState.HeldInput held = state.held;
-		if (held == null || !(held.binding.trigger() instanceof InputTrigger.Hold hold)) {
+		if (held == null) {
 			return false;
 		}
-		if (!canAct(player)) {
-			finishHeld(player, state, false);
+		if (!canAct(player) || skillIn(player, state, held.slot) != held.skill) {
+			finishHeld(player, state, false); // cannot act, or the skill left its slot
 			return true;
+		}
+		if (!(held.binding.trigger() instanceof InputTrigger.Hold hold)) {
+			return false;
 		}
 		int heldTicks = (int) (now - held.pressedAt);
 		if (hold.maxTicks() > 0 && heldTicks >= hold.maxTicks()) {
@@ -325,8 +359,8 @@ public final class AbilityServer {
 			return true;
 		}
 		if (heldTicks >= held.fired * hold.intervalTicks()) {
-			held.binding.action().accept(new SkillUse(player, heldTicks, 0));
 			held.fired++;
+			fire(state, held.skill, held.binding, new SkillUse(player, heldTicks, 0));
 		}
 		return false;
 	}
@@ -344,8 +378,8 @@ public final class AbilityServer {
 			cooldown = (int) state.cooldownLeft(ability.id(), now);
 			stacks = state.stacksOf(ability.id());
 			if (state.awakening != null) {
-				for (AwakeningSkill skill : state.awakening.skills()) {
-					skillCooldowns.add((int) state.cooldownLeft(skill.id(), now));
+				for (Optional<AwakeningSkill> slot : state.awakening.slots(player)) {
+					skillCooldowns.add(slot.map(skill -> (int) skill.longestCooldown(id -> state.cooldownLeft(id, now))).orElse(0));
 				}
 			}
 		}
