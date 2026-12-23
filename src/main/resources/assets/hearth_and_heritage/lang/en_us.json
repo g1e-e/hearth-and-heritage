@@ -1,6 +1,10 @@
 {
   "item.hearth_and_heritage.world_heart": "World Heart",
   "skill.hearth_and_heritage.world_heart": "World Heart",
+  "skill.hearth_and_heritage.world_heart.size": "Grab size: %s",
+  "skill.hearth_and_heritage.world_heart.immovable": "Even the World Heart cannot move this",
+  "death.attack.hearth_and_heritage.terrain": "%1$s was crushed by the earth",
+  "death.attack.hearth_and_heritage.terrain.player": "%1$s was impaled on terrain raised by %2$s",
   "heritage.hearth_and_heritage.artifice": "Artifice",
   "heritage.hearth_and_heritage.operator": "Operator",
   "heritage.hearth_and_heritage.kindling": "Kindling",

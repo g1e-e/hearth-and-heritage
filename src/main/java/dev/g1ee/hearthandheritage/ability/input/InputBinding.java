@@ -80,6 +80,10 @@ public record InputBinding(InputButton button, Set<InputCondition> conditions, I
 			return new InputBinding(button, conditions, new InputTrigger.Hold(intervalTicks, maxTicks), action, cooldown);
 		}
 
+		public InputBinding channel(HeldAction action) {
+			return new InputBinding(button, conditions, new InputTrigger.Channel(action), use -> { }, cooldown);
+		}
+
 		public InputBinding charge(int minTicks, int maxTicks, Consumer<SkillUse> action) {
 			return new InputBinding(button, conditions, new InputTrigger.Charge(minTicks, maxTicks), action, cooldown);
 		}
