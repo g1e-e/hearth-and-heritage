@@ -18,7 +18,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.world.phys.AABB;
@@ -205,14 +204,24 @@ final class Grab {
 	boolean settle() {
 		ground.newTick();
 		place();
-		return !waiting.isEmpty() && ++settled < SETTLE_TICKS;
+		if (!waiting.isEmpty() && ++settled < SETTLE_TICKS) {
+			return true;
+		}
+		finish();
+		return false;
+	}
+
+	/** Puts back what could not be inside the terrain. Must be called once at the end, or it would be lost. */
+	void finish() {
+		ground.putBackLoose(new LongArrayList(placed), occupied());
 	}
 
 	// --- the path ---------------------------------------------------------------------------------
 
 	private boolean isGroundAt(double x, int y, double z) {
 		BlockPos pos = BlockPos.containing(x, y, z);
-		return !placed.contains(pos.asLong()) && !Ground.isOpen(level.getBlockState(pos));
+		BlockState state = level.getBlockState(pos);
+		return !placed.contains(pos.asLong()) && !Ground.isOpen(state) && !Ground.isLoose(level, state);
 	}
 
 	/** The surface to follow at this column, starting from the height the tip is at. Infinite when there is none. */
@@ -348,8 +357,15 @@ final class Grab {
 			BlockPos pos = BlockPos.of(packed);
 			if (occupied.contains(packed)) {
 				blocked.add(packed);
-			} else if (ground.isLoaded(pos.getX(), pos.getZ()) && Ground.isOpen(level.getBlockState(pos)) && level.mayInteract(player, pos)) {
-				batch.add(packed);
+			} else if (ground.isLoaded(pos.getX(), pos.getZ()) && level.mayInteract(player, pos)) {
+				BlockState state = level.getBlockState(pos);
+				if (Ground.isLoose(level, state)) {
+					ground.lift(pos, state);
+					state = level.getBlockState(pos);
+				}
+				if (Ground.isOpen(state)) {
+					batch.add(packed);
+				}
 			}
 		}
 		List<Ground.Taken> taken = new ArrayList<>(ground.take(batch.size()));
@@ -366,7 +382,7 @@ final class Grab {
 		taken.sort(Comparator.comparingInt(Ground.Taken::depth));
 		for (int i = 0; i < taken.size(); i++) {
 			BlockPos pos = BlockPos.of(positions.getLong(i));
-			level.setBlock(pos, taken.get(i).state(), Block.UPDATE_CLIENTS);
+			ground.put(pos, taken.get(i).state(), taken.get(i).data());
 			placed.add(positions.getLong(i));
 			shaped.add(positions.getLong(i));
 		}

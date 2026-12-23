@@ -50,9 +50,12 @@ eventually, its own ability on the ability key.
   - Terrain moving faster than 10 blocks per second hurts and throws whatever it hits. Slower, it only pushes.
   - Every block is dug out of the ground around the place you grabbed. A spike through the air gets thinner as
     it runs out; terrain dragged along the ground keeps drawing more.
-  - Only natural ground moves (block tag `hearth_and_heritage:world_heart_ground`). Chests, buildings, trees
-    and bedrock stay, and so does the ground right under them. Sand and gravel are pressed into sandstone
-    and andesite so they hold.
+  - Everything moves except bedrock (and the inside of portals): builds, trees, chests and all. The block tag
+    `hearth_and_heritage:world_heart_immovable` lists what stays. The patch right under your own feet is left alone.
+  - Blocks keep their contents, data and state: chest and furnace items, sign text, a cauldron's water level.
+    Torches, signs, anvils and the like are put on the outside of the new terrain when you let go. Whatever finds
+    no place there drops as an item, and so do doors, beds and tall flowers.
+  - Sand, gravel and concrete powder are pressed into sandstone, andesite and concrete so they hold.
 
 ## Config
 

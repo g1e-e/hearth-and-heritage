@@ -12,26 +12,30 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.TagKey;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /** The World Heart's grab with real clicks, aim and scrolling, on a superflat world. */
 public final class ClientGrabTest implements FabricClientGameTest {
-	private static final TagKey<Block> GROUND = TagKey.create(Registries.BLOCK, HearthAndHeritage.id("world_heart_ground"));
-	private static final BlockPos CHEST = new BlockPos(3, -60, 10);
+	/** Where the things with contents, text or a level start out. */
+	private static final List<BlockPos> THINGS = List.of(new BlockPos(4, -60, 6), new BlockPos(5, -60, 6), new BlockPos(7, -59, 11),
+			new BlockPos(5, -60, 8), new BlockPos(4, -59, 12), new BlockPos(7, -57, 12), new BlockPos(-4, -60, 7));
 
-	private record Count(int ground, int bedrock, int raised) {
+	/** @param blocks everything but bedrock and air */
+	private record Count(int blocks, int bedrock, int raised) {
 	}
 
 	private static void check(boolean condition, String message) {
@@ -52,20 +56,50 @@ public final class ClientGrabTest implements FabricClientGameTest {
 	private static Count count(TestServerContext server) {
 		return server.computeOnServer(s -> {
 			ServerLevel level = s.overworld();
-			int ground = 0;
+			int blocks = 0;
 			int bedrock = 0;
 			int raised = 0;
 			for (BlockPos pos : BlockPos.betweenClosed(-60, -64, -60, 60, 0, 140)) {
 				var state = level.getBlockState(pos);
-				if (state.is(GROUND)) {
-					ground++;
+				if (!state.isAir() && !state.is(Blocks.BEDROCK)) {
+					blocks++;
 					raised += pos.getY() >= -60 ? 1 : 0;
 				} else if (state.is(Blocks.BEDROCK)) {
 					bedrock++;
 				}
 			}
-			return new Count(ground, bedrock, raised);
+			return new Count(blocks, bedrock, raised);
 		});
+	}
+
+	/** Everything placed with contents, text or a level is still somewhere in the world with all of it, exactly once. */
+	private static void checkSaved(TestServerContext server) {
+		List<String> found = server.computeOnServer(s -> {
+			List<String> things = new ArrayList<>();
+			for (BlockPos pos : BlockPos.betweenClosed(-60, -64, -60, 60, 0, 140)) {
+				var state = s.overworld().getBlockState(pos);
+				if (state.is(Blocks.WATER_CAULDRON)) {
+					things.add("cauldron " + state.getValue(LayeredCauldronBlock.LEVEL));
+				} else if (state.is(Blocks.TORCH) || state.is(Blocks.ANVIL)) {
+					things.add(state.is(Blocks.TORCH) ? "torch" : "anvil");
+				}
+				var entity = s.overworld().getBlockEntity(pos);
+				if (entity instanceof Container container) {
+					for (int i = 0; i < container.getContainerSize(); i++) {
+						ItemStack stack = container.getItem(i);
+						if (!stack.isEmpty()) {
+							things.add(i + " " + stack.getCount() + " " + stack.getItem());
+						}
+					}
+				} else if (entity instanceof SignBlockEntity sign) {
+					things.add("sign " + sign.getFrontText().getMessage(0, false).getString());
+				}
+			}
+			things.sort(null);
+			return things;
+		});
+		List<String> expected = List.of("0 3 minecraft:diamond", "1 5 minecraft:coal", "4 7 minecraft:emerald", "anvil", "cauldron 2", "sign hearth", "torch");
+		check(found.equals(expected), "saved " + found + " instead of " + expected);
 	}
 
 	private static float health(TestServerContext server, EntityType<? extends LivingEntity> type) {
@@ -99,7 +133,15 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		server.runCommand("gamerule spawn_mobs false");
 		server.runCommand("time set 6000");
 		server.runCommand("tp @a 0.5 -60 0.5 0 12");
-		server.runCommand("setblock 3 -60 10 chest{Items:[{Slot:0b,id:\"minecraft:diamond\",count:3}]}");
+		// Things with contents, text or a level, some on a small wooden house, all within what the grab digs up.
+		server.runCommand("fill 5 -60 10 9 -58 14 oak_planks hollow");
+		server.runCommand("setblock 4 -60 6 chest[type=left]{Items:[{Slot:0b,id:\"minecraft:diamond\",count:3}]}");
+		server.runCommand("setblock 5 -60 6 chest[type=right]{Items:[{Slot:4b,id:\"minecraft:emerald\",count:7}]}");
+		server.runCommand("setblock 7 -59 11 furnace{Items:[{Slot:1b,id:\"minecraft:coal\",count:5}]}");
+		server.runCommand("setblock 5 -60 8 water_cauldron[level=2]");
+		server.runCommand("setblock 4 -59 12 oak_wall_sign[facing=west]{front_text:{messages:[\"hearth\",\"\",\"\",\"\"]}}");
+		server.runCommand("setblock 7 -57 12 torch");
+		server.runCommand("setblock -4 -60 7 anvil");
 		// Right beside where the ground is grabbed, and far out where it launches.
 		server.runCommand("summon cow 1.5 -60 8.5 {NoAI:1b}");
 		server.runCommand("summon iron_golem 0.5 -59 60.5 {NoAI:1b,NoGravity:1b}");
@@ -120,6 +162,12 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		float golem = health(server, EntityType.IRON_GOLEM);
 		context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
 		context.waitFor(client -> ClientAbilities.awakening() != null);
+
+		context.getInput().lookAt(-35.0F, 15.0F);
+		context.waitTicks(3);
+		context.takeScreenshot("grab_house_before");
+		context.getInput().lookAt(0.0F, 12.0F);
+		context.waitTicks(3);
 
 		// Hold, and lift the aim off the ground to just above the horizon.
 		context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
@@ -157,12 +205,16 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		Count after = count(server);
 		HearthAndHeritage.LOGGER.info("Grab blocks: {} then {}", before, after);
 		check(after.raised() > 300, "only " + after.raised() + " blocks raised");
-		check(after.ground() == before.ground(), "ground went from " + before.ground() + " to " + after.ground() + " blocks");
+		check(after.blocks() == before.blocks(), "ground went from " + before.blocks() + " to " + after.blocks() + " blocks");
 		check(after.bedrock() == before.bedrock(), "bedrock moved");
-		check(server.computeOnServer(s -> s.overworld().getBlockState(CHEST).is(Blocks.CHEST)
-				&& !s.overworld().getBlockState(CHEST.below()).isAir()), "the chest or the ground under it moved");
-		context.getInput().lookAt(0.0F, 0.0F);
+		for (BlockPos pos : THINGS) {
+			String left = server.computeOnServer(s -> s.overworld().getBlockState(pos).toString());
+			check(left.contains("air"), "still at " + pos.toShortString() + ": " + left);
+		}
+		checkSaved(server);
+		context.getInput().lookAt(-35.0F, 15.0F);
 		context.waitTicks(20);
+		context.takeScreenshot("grab_house_after");
 		check(count(server).equals(after), "terrain kept moving after letting go");
 
 		// Another pull right beside the first adds to it and digs none of it up.
@@ -178,16 +230,17 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitTicks(50);
 		Count second = count(server);
-		check(second.ground() == before.ground(), "the second grab changed the amount of ground");
+		check(second.blocks() == before.blocks(), "the second grab changed the amount of ground");
 		check(second.raised() > after.raised() + 20, "raised went from " + after.raised() + " to " + second.raised());
 
-		// Buildings are not ground.
-		server.runCommand("fill -40 -60 -8 -20 -50 -8 oak_planks");
+		// Bedrock is the one thing that cannot be grabbed.
+		checkSaved(server);
+		server.runCommand("fill -40 -60 -8 -20 -50 -8 bedrock");
 		context.getInput().lookAt(105.0F, 0.0F);
 		context.waitTicks(5);
 		context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitTicks(3);
-		check(distance(server) < 0.0, "grabbed a wooden wall");
+		check(distance(server) < 0.0, "grabbed bedrock");
 		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitTicks(3);
 	}

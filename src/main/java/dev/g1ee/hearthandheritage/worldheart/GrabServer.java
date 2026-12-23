@@ -80,9 +80,13 @@ public final class GrabServer {
 
 	static void init() {
 		ServerTickEvents.END_SERVER_TICK.register(server -> SETTLING.removeIf(grab -> !grab.settle()));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			HELD.values().forEach(held -> held.grab.finish());
+			SETTLING.forEach(Grab::finish);
 			HELD.clear();
 			SETTLING.clear();
+		});
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			LAST_SIZE.clear();
 			SHAPED.clear();
 		});
@@ -121,8 +125,8 @@ public final class GrabServer {
 			return false;
 		}
 		BlockState state = level.getBlockState(hit.getBlockPos());
-		if (!Ground.isGround(level, hit.getBlockPos(), state) || !level.mayInteract(player, hit.getBlockPos())) {
-			player.sendOverlayMessage(Component.translatable("skill.hearth_and_heritage.world_heart.not_ground"));
+		if (Ground.isImmovable(state) || !level.mayInteract(player, hit.getBlockPos())) {
+			player.sendOverlayMessage(Component.translatable("skill.hearth_and_heritage.world_heart.immovable"));
 			return false;
 		}
 		LongSet shaped = SHAPED.computeIfAbsent(level, l -> new LongOpenHashSet());
