@@ -3,7 +3,10 @@
 	"package": "dev.g1ee.hearthandheritage.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"PlayerListMixin"
+		"AbstractContainerMenuMixin",
+		"InventoryMenuMixin",
+		"PlayerListMixin",
+		"PlayerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

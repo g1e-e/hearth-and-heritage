@@ -7,6 +7,7 @@ import dev.g1ee.hearthandheritage.client.gui.HeritagePanel;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
 import dev.g1ee.hearthandheritage.client.gui.HeritageTabButton;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
+import dev.g1ee.hearthandheritage.client.kindling.ClientKindling;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -81,9 +82,11 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 				break;
 			}
 		}
-		hearthAndHeritage$panel = new HeritagePanel(this.font);
+		hearthAndHeritage$panel = new HeritagePanel(this.font, this.menu);
+		ClientKindling.cancelRevert();
 		this.addWidget(hearthAndHeritage$panel);
 		hearthAndHeritage$toggle = this.addRenderableWidget(new HeritageTabButton(HEARTH_AND_HERITAGE$OPEN, b -> {
+			ClientKindling.cancelRevert();
 			ClientHeritageHud.setPanelOpen(!ClientHeritageHud.isPanelOpen());
 			hearthAndHeritage$relayout(true);
 		}));
@@ -153,11 +156,12 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		int panelX = overlay ? Math.max(0, usable - tab - HeritagePanel.WIDTH) : left + this.imageWidth + HeritagePanel.GAP;
 		hearthAndHeritage$panel.setVisible(open);
 		hearthAndHeritage$panel.setOverlay(overlay);
-		hearthAndHeritage$panel.setPosition(panelX, this.topPos);
+		hearthAndHeritage$panel.setPosition(panelX, this.topPos, this.leftPos, this.topPos);
 
 		if (hearthAndHeritage$recipeButton != null) {
 			ScreenPosition pos = this.getRecipeBookButtonPosition();
 			hearthAndHeritage$recipeButton.setPosition(pos.x(), pos.y());
+			hearthAndHeritage$recipeButton.visible = !overlay; // it would be under the panel and still take clicks
 		}
 		// The tab sits on the right edge of whatever is rightmost: the panel when open, else the inventory.
 		int tabX = (open ? panelX + HeritagePanel.WIDTH : left + this.imageWidth) + HeritagePanel.GAP;

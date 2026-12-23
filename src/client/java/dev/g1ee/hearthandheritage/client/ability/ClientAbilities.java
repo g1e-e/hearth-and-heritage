@@ -51,6 +51,8 @@ public final class ClientAbilities {
 	private static @Nullable AwakeningAbility awakening;
 	private static int selected;
 	private static int[] skillCooldowns = new int[0];
+	/** What each running cooldown started at, for drawing how much of it is left. */
+	private static int[] skillCooldownTotals = new int[0];
 
 	/** Clicks taken over from vanilla until released, with the binding they matched and when they were pressed. */
 	private static final Map<InputButton, Held> CAPTURED = new EnumMap<>(InputButton.class);
@@ -81,7 +83,11 @@ public final class ClientAbilities {
 				delta += 9;
 			}
 			if (delta != 0) {
-				select(Math.floorMod(selected + Integer.signum(delta), current.skills().size()));
+				LocalPlayer player = Minecraft.getInstance().player;
+				int slots = player == null ? 0 : current.slots(player).size();
+				if (slots > 0) {
+					select(Math.floorMod(selected + Integer.signum(delta), slots));
+				}
 			}
 			return false; // the vanilla hotbar selection stays put while awakened
 		});
@@ -96,11 +102,17 @@ public final class ClientAbilities {
 		cooldown = payload.cooldown();
 		stacks = payload.stacks();
 		awakening = payload.awakened() && ability instanceof AwakeningAbility a ? a : null;
-		selected = awakening == null ? 0 : Math.floorMod(payload.selected(), awakening.skills().size());
+		selected = awakening == null ? 0 : Math.max(0, payload.selected());
 		List<Integer> cooldowns = payload.skillCooldowns();
+		int[] before = skillCooldowns;
+		int[] totalsBefore = skillCooldownTotals;
 		skillCooldowns = new int[cooldowns.size()];
+		skillCooldownTotals = new int[cooldowns.size()];
 		for (int i = 0; i < skillCooldowns.length; i++) {
 			skillCooldowns[i] = cooldowns.get(i);
+			// More than was left (plus a little lag) means a new cooldown started.
+			boolean running = before.length == skillCooldowns.length && skillCooldowns[i] <= before[i] + 2;
+			skillCooldownTotals[i] = running ? Math.max(totalsBefore[i], skillCooldowns[i]) : skillCooldowns[i];
 		}
 		if (awakening == null) {
 			CAPTURED.clear();
@@ -117,6 +129,7 @@ public final class ClientAbilities {
 		awakening = null;
 		selected = 0;
 		skillCooldowns = new int[0];
+		skillCooldownTotals = new int[0];
 		CAPTURED.clear();
 	}
 
@@ -187,13 +200,18 @@ public final class ClientAbilities {
 			return false;
 		}
 		int keys = minecraft.options.keyJump.isDown() ? ClientKey.JUMP.bit() : 0;
-		AwakeningSkill skill = current.skills().get(selected);
+		List<Optional<AwakeningSkill>> slots = current.slots(player);
+		AwakeningSkill skill = selected < slots.size() ? slots.get(selected).orElse(null) : null;
+		if (skill == null) {
+			return false; // an empty slot: the click stays vanilla
+		}
 		Optional<InputBinding> match = InputMatcher.match(skill.bindings(), button, new InputContext(player, keys));
 		if (match.isEmpty()) {
 			return false;
 		}
 		CAPTURED.put(button, new Held(selected, match.get(), clientTicks));
-		if (selected < skillCooldowns.length && skillCooldowns[selected] == 0) {
+		// The slot shows its longest cooldown; a binding with its own may be ready anyway, so the server decides.
+		if (match.get().cooldown().isPresent() || skillCooldown(selected) == 0) {
 			ClientNet.send(new AwakeningInputPayload(selected, button, true, keys));
 		}
 		return true;
@@ -227,6 +245,12 @@ public final class ClientAbilities {
 
 	public static int skillCooldown(int slot) {
 		return slot < skillCooldowns.length ? skillCooldowns[slot] : 0;
+	}
+
+	/** How much of the slot's running cooldown is left, from 1 down to 0. */
+	public static float skillCooldownFraction(int slot) {
+		int left = skillCooldown(slot);
+		return left <= 0 ? 0.0F : Math.min(1.0F, (float) left / Math.max(1, skillCooldownTotals[slot]));
 	}
 
 	/** How full the charge being held on this slot is (0 to 1), or -1 when none is being held. */

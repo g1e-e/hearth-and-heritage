@@ -11,9 +11,13 @@ import dev.g1ee.hearthandheritage.ability.input.InputConditions;
 import dev.g1ee.hearthandheritage.ability.input.SkillUse;
 import dev.g1ee.hearthandheritage.heritage.Heritage;
 import dev.g1ee.hearthandheritage.heritage.Heritages;
+import dev.g1ee.hearthandheritage.kindling.Artifact;
+import dev.g1ee.hearthandheritage.kindling.ArtifactPassive;
+import dev.g1ee.hearthandheritage.kindling.Artifacts;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -45,6 +49,12 @@ public final class TestContent implements ModInitializer {
 	public static Heritage awakeningHeritage;
 	public static AwakeningAbility awakening;
 
+	/** Artifacts: attack logs "name", use logs "name:use" on its own cooldown, and a passive logs start and stop. */
+	public static final int ARTIFACT_COOLDOWN = 10;
+	public static Artifact shard;
+	public static Artifact heart;
+	public static Artifact star;
+
 	public static Identifier id(String path) {
 		return Identifier.fromNamespaceAndPath(NS, path);
 	}
@@ -65,8 +75,28 @@ public final class TestContent implements ModInitializer {
 		return use -> record(use.player(), name);
 	}
 
+	private static Artifact artifact(String name, Item item) {
+		return Artifacts.register(Artifact.of(id(name), item, List.of(
+				InputBinding.on(InputButton.ATTACK).tap(logs(name)),
+				InputBinding.on(InputButton.USE).cooldown(id(name + "_use"), ARTIFACT_COOLDOWN).tap(logs(name + ":use"))
+		), List.of(new ArtifactPassive() {
+			@Override
+			public void start(ServerPlayer player) {
+				record(player, name + ":start");
+			}
+
+			@Override
+			public void stop(ServerPlayer player) {
+				record(player, name + ":stop");
+			}
+		}), 1.0));
+	}
+
 	@Override
 	public void onInitialize() {
+		shard = artifact("shard", Items.ECHO_SHARD);
+		heart = artifact("heart", Items.HEART_OF_THE_SEA);
+		star = artifact("star", Items.NETHER_STAR);
 		Abilities.register(id("instant"), new InstantAbility(INSTANT_COOLDOWN, player -> {
 			record(player, "instant");
 			return true;

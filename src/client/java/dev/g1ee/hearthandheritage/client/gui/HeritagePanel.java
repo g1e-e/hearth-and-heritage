@@ -22,6 +22,9 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +59,10 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private static final int BUTTON_HEIGHT = 20;
 	private static final int BUTTON_STEP = 22;
 	private static final int BUTTONS_PER_PAGE = 4;
+	/** With the artifact slots shown there is only room for two buttons under them. */
+	private static final int ARTIFACTS_Y = 48;
+	private static final int BUTTONS_Y_WITH_ARTIFACTS = ARTIFACTS_Y + ArtifactSection.HEIGHT + 4;
+	private static final int BUTTONS_PER_PAGE_WITH_ARTIFACTS = 2;
 
 	private static final int NAME_COLOR = 0xFFFFFFFF;
 	private static final int TIER_COLOR = 0xFFA0A0A0;
@@ -63,6 +70,9 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private static final int EMPTY_COLOR = 0xFF808080;
 
 	private final Font font;
+	private final ArtifactSection artifacts;
+	private int leftPos;
+	private int topPos;
 	private int x;
 	private int y;
 	private boolean visible;
@@ -75,18 +85,37 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private final ImageButton backButton;
 	private boolean focused;
 
-	public HeritagePanel(Font font) {
+	public HeritagePanel(Font font, InventoryMenu menu) {
 		this.font = font;
+		this.artifacts = new ArtifactSection(menu);
 		this.forwardButton = new ImageButton(0, 0, 12, 17, PAGE_FORWARD_SPRITES, b -> turnPage(1), Component.translatable("gui.recipebook.next_page"));
 		this.forwardButton.setTooltip(Tooltip.create(Component.translatable("gui.recipebook.next_page")));
 		this.backButton = new ImageButton(0, 0, 12, 17, PAGE_BACKWARD_SPRITES, b -> turnPage(-1), Component.translatable("gui.recipebook.previous_page"));
 		this.backButton.setTooltip(Tooltip.create(Component.translatable("gui.recipebook.previous_page")));
 	}
 
-	public void setPosition(int x, int y) {
+	/** @param leftPos the inventory's own position, which slots are placed relative to */
+	public void setPosition(int x, int y, int leftPos, int topPos) {
 		this.x = x;
 		this.y = y;
+		this.leftPos = leftPos;
+		this.topPos = topPos;
+		artifacts.layout(x + WIDTH / 2, y + ARTIFACTS_Y, leftPos, topPos, visible && showsArtifacts());
 		layoutButtons();
+	}
+
+	private static boolean showsArtifacts() {
+		HeritageHudData data = ClientHeritageHud.get();
+		return data != null && data.artifactSlots();
+	}
+
+	private static int buttonsPerPage() {
+		return showsArtifacts() ? BUTTONS_PER_PAGE_WITH_ARTIFACTS : BUTTONS_PER_PAGE;
+	}
+
+	/** The artifact slot at this point on screen, or null. */
+	public @Nullable Slot artifactSlotAt(double mouseX, double mouseY) {
+		return visible && showsArtifacts() ? artifacts.slotAt(mouseX, mouseY, leftPos, topPos) : null;
 	}
 
 	public int getX() {
@@ -115,7 +144,7 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	}
 
 	private int pageCount() {
-		return Math.max(1, (abilityButtons.size() + BUTTONS_PER_PAGE - 1) / BUTTONS_PER_PAGE);
+		return Math.max(1, (abilityButtons.size() + buttonsPerPage() - 1) / buttonsPerPage());
 	}
 
 	private void turnPage(int delta) {
@@ -155,13 +184,15 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	}
 
 	private void layoutButtons() {
+		int perPage = buttonsPerPage();
+		int buttonsY = showsArtifacts() ? BUTTONS_Y_WITH_ARTIFACTS : BUTTONS_Y;
 		for (int i = 0; i < abilityButtons.size(); i++) {
 			Button button = abilityButtons.get(i);
-			int indexOnPage = i - page * BUTTONS_PER_PAGE;
-			boolean onPage = indexOnPage >= 0 && indexOnPage < BUTTONS_PER_PAGE;
+			int indexOnPage = i - page * perPage;
+			boolean onPage = indexOnPage >= 0 && indexOnPage < perPage;
 			button.visible = onPage;
 			button.setSize(INNER_WIDTH, BUTTON_HEIGHT);
-			button.setPosition(x + INNER_X, y + BUTTONS_Y + BUTTON_STEP * Math.max(0, indexOnPage));
+			button.setPosition(x + INNER_X, y + buttonsY + BUTTON_STEP * Math.max(0, indexOnPage));
 		}
 		// Same arrow positions the vanilla recipe book page uses.
 		forwardButton.setPosition(x + 93, y + 137);
@@ -230,6 +261,9 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 				FormattedCharSequence subtitle = font.split(data.subtitle(), INNER_WIDTH).getFirst();
 				drawCentered(graphics, subtitle, tierY + 11, ASCENDED_COLOR);
 			}
+			if (data.artifactSlots()) {
+				artifacts.drawBackground(graphics, font, leftPos, topPos);
+			}
 		}
 	}
 
@@ -240,6 +274,9 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 		}
 		if (overlay) {
 			drawBackground(graphics);
+			if (showsArtifacts()) {
+				artifacts.drawCoveredItems(graphics, font, mouseX, mouseY, leftPos, topPos);
+			}
 		} else {
 			refreshFromData();
 		}
@@ -275,7 +312,9 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 
 	@Override
 	public boolean isMouseOver(double mouseX, double mouseY) {
-		return containsPoint(mouseX, mouseY);
+		// A screen gives a click to the widget under the mouse and nothing else, so the panel steps
+		// aside over the artifact slots for the inventory screen to handle them.
+		return containsPoint(mouseX, mouseY) && artifactSlotAt(mouseX, mouseY) == null;
 	}
 
 	@Override

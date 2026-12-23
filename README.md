@@ -11,7 +11,7 @@ eventually, its own ability on the ability key.
 
 - **Heritages.** Each player holds at most one. Operators hold **Operator** (Ascended) and can pick
   any other heritage from the heritage panel in the inventory. **Artifice** is unique and goes to the
-  players listed in the config. Everyone else rolls from the basic pool on first join, which is
+  players listed in the config. **Kindling** is unique and only ever g1ee_'s (see below). Everyone else rolls from the basic pool on first join, which is
   empty for now.
 - **Abilities.** One ability key (G by default). A heritage's ability is one of:
   - **Instant**: the key runs it once, then it cools down.
@@ -22,7 +22,21 @@ eventually, its own ability on the ability key.
     held, or charge and fire on release. A click that the selected skill has no binding for still
     does its normal thing.
 
-No heritage has abilities yet; the system is ready for them.
+### Kindling and The Hearth
+
+- **Artifact slot.** A Kindling equips one artifact in a slot on the heritage panel. It works like any
+  inventory slot, holds one item, and drops on death (unless `keepInventory` is on).
+- **Awakening.** The ability key activates the artifact. The side hotbar then shows the artifact, and
+  its abilities fire with clicks. It never goes in the player's hand.
+- **Attunement.** Using an artifact's abilities attunes the player to it, by default over 25 hours of
+  use. Each use counts for the next 10 seconds; standing around awakened counts for nothing.
+- **The Hearth.** Attuning to an artifact evolves the Kindling. They keep the attuned artifact's power
+  without the item, in a slot drawn apart from the rest, and can equip five others. The attuned
+  artifact's passives always work; an equipped artifact's only while awakened with its slot selected.
+- **Reverting.** A button on the heritage panel gives up the attunement (after asking) and makes them
+  a Kindling again. Progress on other artifacts is kept, and does not grow while they are The Hearth.
+
+There are no artifacts yet, so the slots accept nothing until the first one is added.
 
 ## Config
 
@@ -30,7 +44,8 @@ No heritage has abilities yet; the system is ready for them.
 
 ```json
 {
-  "artificeOwners": ["0aee8800-bc21-4eea-81f5-f188daf537ef"]
+  "artificeOwners": ["0aee8800-bc21-4eea-81f5-f188daf537ef"],
+  "attunementHours": 25.0
 }
 ```
 
@@ -52,6 +67,16 @@ Awakening skills declare their inputs from shared pieces:
 new AwakeningSkill(id("slam"), () -> new ItemStack(Items.MACE), 60, List.of(
         InputBinding.on(InputButton.ATTACK).when(InputConditions.MIDAIR, InputConditions.SNEAKING).tap(use -> slam(use.player())),
         InputBinding.on(InputButton.USE).charge(10, 60, use -> shockwave(use.player(), use.chargeFraction()))));
+```
+
+An artifact for Kindling is an item, its abilities (each can have its own cooldown), its passives and
+how long it takes to attune compared to the configured time:
+
+```java
+Artifacts.register(Artifact.of(id("some_artifact"), Items.SOME_ITEM, List.of(
+        InputBinding.on(InputButton.ATTACK).cooldown(id("some_artifact/first"), 20).tap(use -> first(use.player())),
+        InputBinding.on(InputButton.USE).when(InputConditions.SNEAKING).tap(use -> second(use.player()))),
+        List.of(somePassive), 1.0));
 ```
 
 New conditions are added once in `InputConditions` and reused by every skill. See
