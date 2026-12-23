@@ -50,6 +50,8 @@ public final class ClientAbilities {
 	private static int stacks;
 	private static @Nullable AwakeningAbility awakening;
 	private static int selected;
+	/** The last selected slot that is not the separate one, counted without it. */
+	private static int barSlot;
 	private static int[] skillCooldowns = new int[0];
 	/** What each running cooldown started at, for drawing how much of it is left. */
 	private static int[] skillCooldownTotals = new int[0];
@@ -84,9 +86,9 @@ public final class ClientAbilities {
 			}
 			if (delta != 0) {
 				LocalPlayer player = Minecraft.getInstance().player;
-				int slots = player == null ? 0 : current.slots(player).size();
+				int slots = player == null ? 0 : barSlots(current, player);
 				if (slots > 0) {
-					select(Math.floorMod(selected + Integer.signum(delta), slots));
+					select(current.firstSlot(player) + Math.floorMod(barSlot + Integer.signum(delta), slots));
 				}
 			}
 			return false; // the vanilla hotbar selection stays put while awakened
@@ -103,6 +105,11 @@ public final class ClientAbilities {
 		stacks = payload.stacks();
 		awakening = payload.awakened() && ability instanceof AwakeningAbility a ? a : null;
 		selected = awakening == null ? 0 : Math.max(0, payload.selected());
+		if (awakening == null) {
+			barSlot = 0;
+		} else {
+			rememberBarSlot(awakening, Minecraft.getInstance().player);
+		}
 		List<Integer> cooldowns = payload.skillCooldowns();
 		int[] before = skillCooldowns;
 		int[] totalsBefore = skillCooldownTotals;
@@ -128,6 +135,7 @@ public final class ClientAbilities {
 		stacks = 0;
 		awakening = null;
 		selected = 0;
+		barSlot = 0;
 		skillCooldowns = new int[0];
 		skillCooldownTotals = new int[0];
 		CAPTURED.clear();
@@ -162,6 +170,45 @@ public final class ClientAbilities {
 		}
 	}
 
+	/** How many slots there are besides the separate one. */
+	private static int barSlots(AwakeningAbility current, LocalPlayer player) {
+		return current.slots(player).size() - current.firstSlot(player);
+	}
+
+	private static void rememberBarSlot(AwakeningAbility current, @Nullable LocalPlayer player) {
+		if (player != null && selected >= current.firstSlot(player)) {
+			barSlot = selected - current.firstSlot(player);
+		}
+	}
+
+	/**
+	 * Called before vanilla handles key presses in the world. While awakened, the hotbar number keys
+	 * select the awakening's slots (keys past its last slot stay vanilla), and the swap-offhand key
+	 * selects the separate slot or, when it is selected, goes back to the slot before it.
+	 */
+	public static void handleSelectKeys(Minecraft minecraft) {
+		AwakeningAbility current = awakening;
+		LocalPlayer player = minecraft.player;
+		if (current == null || player == null || player.isSpectator()) {
+			return;
+		}
+		int first = current.firstSlot(player);
+		if (first > 0) {
+			while (minecraft.options.keySwapOffhand.consumeClick()) {
+				select(selected < first ? first + Math.clamp(barSlot, 0, Math.max(0, barSlots(current, player) - 1)) : 0);
+			}
+		}
+		if (player.hasInfiniteMaterials() && (minecraft.options.keySaveHotbarActivator.isDown() || minecraft.options.keyLoadHotbarActivator.isDown())) {
+			return; // creative's save and load toolbar keys
+		}
+		int keys = Math.min(barSlots(current, player), minecraft.options.keyHotbarSlots.length);
+		for (int i = 0; i < keys; i++) {
+			while (minecraft.options.keyHotbarSlots[i].consumeClick()) {
+				select(first + i);
+			}
+		}
+	}
+
 	private static void select(int slot) {
 		if (slot == selected) {
 			return;
@@ -171,6 +218,9 @@ public final class ClientAbilities {
 		}
 		CAPTURED.clear();
 		selected = slot;
+		if (awakening != null) {
+			rememberBarSlot(awakening, Minecraft.getInstance().player);
+		}
 		ClientNet.send(new AwakeningSelectPayload(slot));
 	}
 

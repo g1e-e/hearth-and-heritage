@@ -17,22 +17,23 @@ eventually, its own ability on the ability key.
   - **Instant**: the key runs it once, then it cools down.
   - **Stacking**: the key adds a stack of a buff, up to a maximum; stacks decay over time.
   - **Awakening**: the key toggles it. While awakened a vertical hotbar on the right edge shows one
-    slot per skill, the scroll wheel picks the slot, and clicks combined with movement (crouching,
+    slot per skill, the scroll wheel or number keys pick the slot, and clicks combined with movement (crouching,
     midair, holding jump and so on) fire the selected skill. Skills can fire on tap, repeat while
     held, or charge and fire on release. A click that the selected skill has no binding for still
     does its normal thing.
 
 ### Kindling and The Hearth
 
-- **Artifact slot.** A Kindling equips one artifact in a slot on the heritage panel. It works like any
-  inventory slot, holds one item, and drops on death (unless `keepInventory` is on).
+- **Artifact slot.** A Kindling equips one artifact in a slot above the offhand slot in the
+  inventory. It works like any other slot, holds one item, and drops on death (unless `keepInventory` is on).
 - **Awakening.** The ability key activates the artifact. The side hotbar then shows the artifact, and
   its abilities fire with clicks. It never goes in the player's hand.
 - **Attunement.** Using an artifact's abilities attunes the player to it, by default over 25 hours of
   use. Each use counts for the next 10 seconds; standing around awakened counts for nothing.
 - **The Hearth.** Attuning to an artifact evolves the Kindling. They keep the attuned artifact's power
-  without the item, in a slot drawn apart from the rest, and can equip five others. The attuned
-  artifact's passives always work; an equipped artifact's only while awakened with its slot selected.
+  without the item, in a side hotbar slot drawn apart from the rest, and can equip three others. While
+  awakened, the number keys and scrolling pick the equipped slots, and the swap-offhand key selects
+  and deselects the attuned one. The attuned artifact's passives always work; an equipped artifact's only while awakened with its slot selected.
 - **Reverting.** A button on the heritage panel gives up the attunement (after asking) and makes them
   a Kindling again. Progress on other artifacts is kept, and does not grow while they are The Hearth.
 

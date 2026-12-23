@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The Kindling heritage, held only by g1ee_. A Kindling equips one artifact and awakens to use its
  * power. Attuning to an artifact turns them into The Hearth: the attuned artifact's power is theirs
- * without the item, and they can equip five more.
+ * without the item, and they can equip three more.
  *
  * <p>This class holds the rules both sides share; {@link KindlingServer} changes things. The names
  * players see are only in the language file, so renaming the heritage does not touch saved data.
@@ -107,7 +107,7 @@ public final class Kindling {
 		return player.getAttachedOrCreate(EQUIPPED);
 	}
 
-	/** How many artifacts the player can equip: none without the heritage, one, or five as The Hearth. */
+	/** How many artifacts the player can equip: none without the heritage, one, or three as The Hearth. */
 	public static int unlockedSlots(Player player) {
 		if (!isActive(player)) {
 			return 0;

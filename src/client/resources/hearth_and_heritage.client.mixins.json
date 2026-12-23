@@ -3,7 +3,6 @@
 	"package": "dev.g1ee.hearthandheritage.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"AbstractContainerScreenMixin",
 		"AbstractRecipeBookScreenAccessor",
 		"AbstractRecipeBookScreenMixin",
 		"CreativeModeInventoryScreenMixin",

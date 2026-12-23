@@ -10,11 +10,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * While awakened, a click that the selected skill has a binding for goes to the skill instead of
+ * While awakened, the hotbar and swap-offhand keys select awakening slots, and a click that the selected skill has a binding for goes to the skill instead of
  * vanilla, until it is released. Any other click behaves exactly as normal.
  */
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
+	@Inject(method = "handleKeybinds", at = @At("HEAD"))
+	private void hearthAndHeritage$selectAwakeningSlot(CallbackInfo ci) {
+		ClientAbilities.handleSelectKeys((Minecraft) (Object) this);
+	}
+
 	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
 	private void hearthAndHeritage$skillAttack(CallbackInfoReturnable<Boolean> cir) {
 		if (ClientAbilities.onPress(InputButton.ATTACK)) {

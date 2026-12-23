@@ -11,7 +11,7 @@ import java.util.List;
  * Kindling can only use the first (see {@link Kindling#unlockedSlots}).
  */
 public final class EquippedArtifacts extends SimpleContainer {
-	public static final int SIZE = 5;
+	public static final int SIZE = 3;
 	public static final Codec<EquippedArtifacts> CODEC = ItemStack.OPTIONAL_CODEC.listOf()
 			.xmap(EquippedArtifacts::new, artifacts -> List.copyOf(artifacts.getItems()));
 

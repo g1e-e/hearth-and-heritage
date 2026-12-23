@@ -68,12 +68,18 @@ public final class ClientKindlingTest implements FabricClientGameTest {
 		double[] at = context.computeOnClient(client -> {
 			HeritagePanel panel = Objects.requireNonNull(((HeritagePanelHost) client.screen).hearthAndHeritage$getPanel());
 			double scale = client.getWindow().getGuiScale();
-			return new double[]{(panel.getX() + HeritagePanel.WIDTH / 2.0) * scale, (panel.getY() + 102 + button * 22) * scale};
+			return new double[]{(panel.getX() + HeritagePanel.WIDTH / 2.0) * scale, (panel.getY() + 78 + button * 22) * scale};
 		});
 		context.getInput().setCursorPos(at[0], at[1]);
 		context.waitTick();
 		context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitTicks(3);
+	}
+
+	private static void expectSelected(ClientGameTestContext context, int slot, String after) {
+		context.waitTicks(3);
+		int selected = context.computeOnClient(client -> ClientAbilities.selectedSlot());
+		check(selected == slot, after + " selected slot " + selected + " instead of " + slot);
 	}
 
 	private static int artifactSlot(ClientGameTestContext context, int slot) {
@@ -107,6 +113,10 @@ public final class ClientKindlingTest implements FabricClientGameTest {
 					(int) (KindlingServer.requiredTicks(TestContent.shard) * 0.375)));
 			context.waitTicks(5);
 			context.takeScreenshot("kindling_panel_equipped");
+			context.runOnClient(client -> ClientHeritageHud.setPanelOpen(false));
+			openInventory(context);
+			context.takeScreenshot("kindling_inventory");
+			context.runOnClient(client -> ClientHeritageHud.setPanelOpen(true));
 			context.setScreen(() -> null);
 
 			// Awakened as a Kindling: one slot, and the sword stays in the hand.
@@ -137,38 +147,28 @@ public final class ClientKindlingTest implements FabricClientGameTest {
 			context.waitTicks(2);
 			context.takeScreenshot("hearth_awakened_attuned");
 			context.getInput().scroll(-1);
-			context.waitFor(client -> ClientAbilities.selectedSlot() == 1);
-			context.waitTicks(2);
+			expectSelected(context, 2, "scrolling away from the attuned slot");
+			context.getInput().scroll(1);
+			expectSelected(context, 1, "scrolling back");
 			check(world.getServer().computeOnServer(server -> AbilityServer.selectedSlot(player(server))) == 1, "scrolling did not reach the server");
 			check(context.computeOnClient(client -> client.player.getMainHandItem().is(Items.IRON_SWORD)), "selecting an artifact changed the hand");
 			context.takeScreenshot("hearth_awakened_equipped");
 
-			// Too narrow for the panel beside the inventory: it covers it, and its slots still work.
-			context.getInput().resizeWindow(660, 480);
-			openInventory(context);
-			check(context.computeOnClient(client -> ((HeritagePanelHost) client.screen).hearthAndHeritage$getPanel().isOverlay()), "the narrow window did not make the panel cover the inventory");
-			double[] star = context.computeOnClient(client -> {
-				HeritagePanel panel = ((HeritagePanelHost) client.screen).hearthAndHeritage$getPanel();
-				double scale = client.getWindow().getGuiScale();
-				for (int x = panel.getX(); x < panel.getX() + HeritagePanel.WIDTH; x++) {
-					var slot = panel.artifactSlotAt(x, panel.getY() + 57);
-					if (slot != null && slot.getItem().is(Items.NETHER_STAR)) {
-						return new double[]{(x + 8) * scale, (panel.getY() + 57) * scale};
-					}
-				}
-				throw new AssertionError("the star's slot is not on the panel");
-			});
-			context.getInput().setCursorPos(star[0], star[1]);
-			context.waitTicks(3);
-			context.takeScreenshot("hearth_panel_narrow");
-			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-			context.waitTicks(3);
-			check(world.getServer().computeOnServer(server -> player(server).inventoryMenu.getCarried().is(Items.NETHER_STAR)), "could not pick up from a slot on the covering panel");
-			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-			context.waitTicks(3);
-			context.setScreen(() -> null);
-			context.getInput().resizeWindow(854, 480);
-			context.waitTicks(2);
+			// Number keys 1 to 3 pick the equipped slots, scrolling wraps among them, and the offhand key toggles the attuned one.
+			context.getInput().pressKey(options -> options.keyHotbarSlots[2]);
+			expectSelected(context, 3, "key 3");
+			context.getInput().pressKey(options -> options.keySwapOffhand);
+			expectSelected(context, Kindling.ATTUNED_SLOT, "the offhand key");
+			context.getInput().pressKey(options -> options.keySwapOffhand);
+			expectSelected(context, 3, "the offhand key again");
+			context.getInput().scroll(-1);
+			expectSelected(context, 1, "scrolling past the last slot");
+			context.getInput().pressKey(options -> options.keySwapOffhand);
+			context.getInput().pressKey(options -> options.keyHotbarSlots[0]);
+			expectSelected(context, 1, "key 1 from the attuned slot");
+			check(world.getServer().computeOnServer(server -> AbilityServer.selectedSlot(player(server))) == 1, "the keys did not reach the server");
+			check(context.computeOnClient(client -> client.player.getMainHandItem().is(Items.IRON_SWORD) && client.player.getOffhandItem().isEmpty()),
+					"a select key also moved something in the hands");
 
 			// Another dimension makes a new client player: the slots must come back filled.
 			world.getServer().runOnServer(server -> player(server).teleportTo(server.getLevel(Level.NETHER), 0.5, 100.0, 0.5, java.util.Set.of(), 0.0F, 0.0F, true));

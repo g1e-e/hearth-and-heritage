@@ -10,12 +10,12 @@ import java.util.List;
  * What the heritage panel shows for the local player's current heritage.
  *
  * @param tier     the tier, or null when it is not known (the panel then shows the empty tier text)
- * @param artifactSlots whether to show the artifact slots and attunement between the text and the buttons
+ * @param attunement whether to show the player's attunement between the text and the buttons
  * @param subtitle optional extra line under the tier (used to show "Operator [Ascended]" while an
  *                 operator is using a chosen heritage), or null
  */
 public record HeritageHudData(Component name, @Nullable HeritageTier tier, @Nullable Component subtitle, List<HeritageHudButton> buttons,
-		boolean artifactSlots) {
+		boolean attunement) {
 	public HeritageHudData {
 		buttons = List.copyOf(buttons);
 	}

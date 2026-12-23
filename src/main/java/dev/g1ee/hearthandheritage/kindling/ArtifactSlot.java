@@ -7,12 +7,10 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * An artifact slot in the player's own inventory menu, so vanilla handles clicking, dragging, hotkeys
- * and shift-clicking it. It is drawn on the heritage panel, which positions and shows it.
+ * and shift-clicking it. The client places it in the inventory window, above the offhand slot.
  */
 public final class ArtifactSlot extends Slot {
 	private final Player player;
-	/** Client only: whether the open screen is showing the heritage panel. */
-	private boolean shown;
 
 	private ArtifactSlot(Player player, int slot) {
 		super(Kindling.equipped(player), slot, 0, 0);
@@ -39,17 +37,13 @@ public final class ArtifactSlot extends Slot {
 		return menu.slots.size();
 	}
 
-	public void setShown(boolean shown) {
-		this.shown = shown;
-	}
-
 	public boolean isUnlocked() {
 		return getContainerSlot() < Kindling.unlockedSlots(player);
 	}
 
 	@Override
 	public boolean isActive() {
-		return isUnlocked() && (shown || !player.level().isClientSide());
+		return isUnlocked();
 	}
 
 	@Override

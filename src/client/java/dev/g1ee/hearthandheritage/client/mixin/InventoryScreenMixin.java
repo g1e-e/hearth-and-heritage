@@ -3,6 +3,7 @@ package dev.g1ee.hearthandheritage.client.mixin;
 import dev.g1ee.hearthandheritage.ability.AwakeningAbility;
 import dev.g1ee.hearthandheritage.client.ability.AwakeningHotbar;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
+import dev.g1ee.hearthandheritage.client.gui.ArtifactSlots;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanel;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
 import dev.g1ee.hearthandheritage.client.gui.HeritageTabButton;
@@ -82,7 +83,7 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 				break;
 			}
 		}
-		hearthAndHeritage$panel = new HeritagePanel(this.font, this.menu);
+		hearthAndHeritage$panel = new HeritagePanel(this.font);
 		ClientKindling.cancelRevert();
 		this.addWidget(hearthAndHeritage$panel);
 		hearthAndHeritage$toggle = this.addRenderableWidget(new HeritageTabButton(HEARTH_AND_HERITAGE$OPEN, b -> {
@@ -93,9 +94,10 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		hearthAndHeritage$relayout(false);
 	}
 
-	/** The panel background, under the slots. */
+	/** The panel background and the artifact slots' wells, under the items. */
 	@Inject(method = "extractBackground", at = @At("TAIL"))
 	private void hearthAndHeritage$panelBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a, CallbackInfo ci) {
+		ArtifactSlots.drawWells(graphics, this.menu, this.leftPos, this.topPos);
 		if (hearthAndHeritage$panel != null) {
 			hearthAndHeritage$panel.extractBackgroundLayer(graphics);
 		}
@@ -115,6 +117,7 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		if (hearthAndHeritage$panel == null || hearthAndHeritage$toggle == null) {
 			return;
 		}
+		ArtifactSlots.layout(this.menu);
 		AbstractRecipeBookScreenAccessor self = (AbstractRecipeBookScreenAccessor) this;
 		RecipeBookComponent<?> book = self.hearthAndHeritage$getRecipeBookComponent();
 		boolean narrow = self.hearthAndHeritage$isWidthTooNarrow();
@@ -156,7 +159,7 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		int panelX = overlay ? Math.max(0, usable - tab - HeritagePanel.WIDTH) : left + this.imageWidth + HeritagePanel.GAP;
 		hearthAndHeritage$panel.setVisible(open);
 		hearthAndHeritage$panel.setOverlay(overlay);
-		hearthAndHeritage$panel.setPosition(panelX, this.topPos, this.leftPos, this.topPos);
+		hearthAndHeritage$panel.setPosition(panelX, this.topPos);
 
 		if (hearthAndHeritage$recipeButton != null) {
 			ScreenPosition pos = this.getRecipeBookButtonPosition();

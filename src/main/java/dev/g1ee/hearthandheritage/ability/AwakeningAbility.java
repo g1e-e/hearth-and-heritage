@@ -52,9 +52,17 @@ public non-sealed class AwakeningAbility extends Ability {
 		return skills;
 	}
 
-	/** Whether the first slot is drawn apart from the others, the way vanilla draws the offhand slot. */
+	/**
+	 * Whether the first slot is apart from the others, like the offhand slot is from the hotbar: drawn
+	 * separately, and selected with the swap-offhand key instead of by scrolling or with a number key.
+	 */
 	public boolean firstSlotSeparate(Player player) {
 		return false;
+	}
+
+	/** The slot selected when the awakening starts: the first one that is not separate. */
+	public final int firstSlot(Player player) {
+		return firstSlotSeparate(player) ? 1 : 0;
 	}
 
 	/** Why the player cannot awaken right now, shown to them, or null when they can. */

@@ -178,18 +178,20 @@ public final class KindlingGameTests {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void theHearthHasFiveSlotsAndTheAttunedPower(GameTestHelper helper) {
+	public void theHearthHasThreeSlotsAndTheAttunedPower(GameTestHelper helper) {
 		ServerPlayer player = hearth(helper, TestContent.shard);
 		check(helper, Kindling.equipped(player).isEmpty() && player.getInventory().countItem(Items.ECHO_SHARD) == 1, "evolving did not give the item back");
-		check(helper, Kindling.unlockedSlots(player) == EquippedArtifacts.SIZE && Kindling.hotbar(player).size() == 6, "wrong number of slots");
+		check(helper, Kindling.unlockedSlots(player) == EquippedArtifacts.SIZE && Kindling.hotbar(player).size() == 4, "wrong number of slots");
 		equip(player, 0, Items.ECHO_SHARD);
 		check(helper, Kindling.equipped(player).isEmpty(), "equipped the attuned artifact");
 		equip(player, 2, Items.HEART_OF_THE_SEA);
-		equip(player, 4, Items.HEART_OF_THE_SEA);
-		check(helper, holds(player, 2, Items.HEART_OF_THE_SEA) && !holds(player, 4, Items.HEART_OF_THE_SEA), "equipped the same artifact twice");
+		equip(player, 1, Items.HEART_OF_THE_SEA);
+		check(helper, holds(player, 2, Items.HEART_OF_THE_SEA) && !holds(player, 1, Items.HEART_OF_THE_SEA), "equipped the same artifact twice");
 		helper.runAfterDelay(2, () -> {
 			expect(helper, player, "shard:start"); // the attuned passive, without awakening
 			AbilityServer.pressButtonForTest(player);
+			check(helper, AbilityServer.selectedSlot(player) == 1, "awakening should start on the first equipped slot");
+			AbilityServer.selectForTest(player, Kindling.ATTUNED_SLOT);
 			tap(player, 0, InputButton.ATTACK);
 			helper.runAfterDelay(2, () -> {
 				expect(helper, player, "shard:start", "shard");
@@ -216,7 +218,7 @@ public final class KindlingGameTests {
 		equip(player, 0, Items.ECHO_SHARD);
 		KindlingServer.addProgressForTest(player, TestContent.shard, KindlingServer.requiredTicks(TestContent.shard));
 		equip(player, 0, Items.HEART_OF_THE_SEA);
-		equip(player, 3, Items.NETHER_STAR);
+		equip(player, 2, Items.NETHER_STAR);
 		AbilityServer.pressButtonForTest(player);
 		KindlingServer.revertForTest(player);
 		check(helper, !Kindling.isHearth(player) && Kindling.unlockedSlots(player) == 1, "still The Hearth");
@@ -224,7 +226,7 @@ public final class KindlingGameTests {
 		check(helper, KindlingServer.attunement(player).progressOf(TestContent.shard.id()) == 0, "kept the lost attunement's progress");
 		check(helper, KindlingServer.attunement(player).progressOf(TestContent.heart.id()) == 100, "lost another artifact's progress");
 		check(helper, holds(player, 0, Items.HEART_OF_THE_SEA), "lost the artifact in the slot that is left");
-		check(helper, player.getInventory().countItem(Items.NETHER_STAR) == 1 && Kindling.equipped(player).getItem(3).isEmpty(),
+		check(helper, player.getInventory().countItem(Items.NETHER_STAR) == 1 && Kindling.equipped(player).getItem(2).isEmpty(),
 				"did not give back the artifact from a locked slot");
 		remove(helper, player);
 		helper.succeed();
@@ -264,7 +266,7 @@ public final class KindlingGameTests {
 		ServerPlayer player = hearth(helper, TestContent.shard);
 		player.getInventory().clearContent();
 		equip(player, 0, Items.HEART_OF_THE_SEA);
-		equip(player, 4, Items.NETHER_STAR);
+		equip(player, 2, Items.NETHER_STAR);
 		helper.runAfterDelay(2, () -> {
 			var box = player.getBoundingBox().inflate(4.0);
 			// Not kill(): the mock client never finishes loading, which makes the player invulnerable.

@@ -22,9 +22,6 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.inventory.Slot;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,10 +56,10 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private static final int BUTTON_HEIGHT = 20;
 	private static final int BUTTON_STEP = 22;
 	private static final int BUTTONS_PER_PAGE = 4;
-	/** With the artifact slots shown there is only room for two buttons under them. */
-	private static final int ARTIFACTS_Y = 48;
-	private static final int BUTTONS_Y_WITH_ARTIFACTS = ARTIFACTS_Y + ArtifactSection.HEIGHT + 4;
-	private static final int BUTTONS_PER_PAGE_WITH_ARTIFACTS = 2;
+	/** With the attunement shown there is room for three buttons under it. */
+	private static final int ATTUNEMENT_Y = 48;
+	private static final int BUTTONS_Y_WITH_ATTUNEMENT = ATTUNEMENT_Y + AttunementSection.HEIGHT + 4;
+	private static final int BUTTONS_PER_PAGE_WITH_ATTUNEMENT = 3;
 
 	private static final int NAME_COLOR = 0xFFFFFFFF;
 	private static final int TIER_COLOR = 0xFFA0A0A0;
@@ -70,9 +67,6 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private static final int EMPTY_COLOR = 0xFF808080;
 
 	private final Font font;
-	private final ArtifactSection artifacts;
-	private int leftPos;
-	private int topPos;
 	private int x;
 	private int y;
 	private boolean visible;
@@ -85,37 +79,27 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private final ImageButton backButton;
 	private boolean focused;
 
-	public HeritagePanel(Font font, InventoryMenu menu) {
+	public HeritagePanel(Font font) {
 		this.font = font;
-		this.artifacts = new ArtifactSection(menu);
 		this.forwardButton = new ImageButton(0, 0, 12, 17, PAGE_FORWARD_SPRITES, b -> turnPage(1), Component.translatable("gui.recipebook.next_page"));
 		this.forwardButton.setTooltip(Tooltip.create(Component.translatable("gui.recipebook.next_page")));
 		this.backButton = new ImageButton(0, 0, 12, 17, PAGE_BACKWARD_SPRITES, b -> turnPage(-1), Component.translatable("gui.recipebook.previous_page"));
 		this.backButton.setTooltip(Tooltip.create(Component.translatable("gui.recipebook.previous_page")));
 	}
 
-	/** @param leftPos the inventory's own position, which slots are placed relative to */
-	public void setPosition(int x, int y, int leftPos, int topPos) {
+	public void setPosition(int x, int y) {
 		this.x = x;
 		this.y = y;
-		this.leftPos = leftPos;
-		this.topPos = topPos;
-		artifacts.layout(x + WIDTH / 2, y + ARTIFACTS_Y, leftPos, topPos, visible && showsArtifacts());
 		layoutButtons();
 	}
 
-	private static boolean showsArtifacts() {
+	private static boolean showsAttunement() {
 		HeritageHudData data = ClientHeritageHud.get();
-		return data != null && data.artifactSlots();
+		return data != null && data.attunement();
 	}
 
 	private static int buttonsPerPage() {
-		return showsArtifacts() ? BUTTONS_PER_PAGE_WITH_ARTIFACTS : BUTTONS_PER_PAGE;
-	}
-
-	/** The artifact slot at this point on screen, or null. */
-	public @Nullable Slot artifactSlotAt(double mouseX, double mouseY) {
-		return visible && showsArtifacts() ? artifacts.slotAt(mouseX, mouseY, leftPos, topPos) : null;
+		return showsAttunement() ? BUTTONS_PER_PAGE_WITH_ATTUNEMENT : BUTTONS_PER_PAGE;
 	}
 
 	public int getX() {
@@ -185,7 +169,7 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 
 	private void layoutButtons() {
 		int perPage = buttonsPerPage();
-		int buttonsY = showsArtifacts() ? BUTTONS_Y_WITH_ARTIFACTS : BUTTONS_Y;
+		int buttonsY = showsAttunement() ? BUTTONS_Y_WITH_ATTUNEMENT : BUTTONS_Y;
 		for (int i = 0; i < abilityButtons.size(); i++) {
 			Button button = abilityButtons.get(i);
 			int indexOnPage = i - page * perPage;
@@ -261,8 +245,8 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 				FormattedCharSequence subtitle = font.split(data.subtitle(), INNER_WIDTH).getFirst();
 				drawCentered(graphics, subtitle, tierY + 11, ASCENDED_COLOR);
 			}
-			if (data.artifactSlots()) {
-				artifacts.drawBackground(graphics, font, leftPos, topPos);
+			if (data.attunement()) {
+				AttunementSection.draw(graphics, font, x + WIDTH / 2, y + ATTUNEMENT_Y);
 			}
 		}
 	}
@@ -274,9 +258,6 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 		}
 		if (overlay) {
 			drawBackground(graphics);
-			if (showsArtifacts()) {
-				artifacts.drawCoveredItems(graphics, font, mouseX, mouseY, leftPos, topPos);
-			}
 		} else {
 			refreshFromData();
 		}
@@ -312,9 +293,7 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 
 	@Override
 	public boolean isMouseOver(double mouseX, double mouseY) {
-		// A screen gives a click to the widget under the mouse and nothing else, so the panel steps
-		// aside over the artifact slots for the inventory screen to handle them.
-		return containsPoint(mouseX, mouseY) && artifactSlotAt(mouseX, mouseY) == null;
+		return containsPoint(mouseX, mouseY);
 	}
 
 	@Override

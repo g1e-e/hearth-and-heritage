@@ -142,7 +142,7 @@ public final class AbilityServer {
 				}
 				state.awakening = awakening;
 				state.awakenedAt = now;
-				state.selected = 0;
+				state.selected = awakening.firstSlot(player);
 				state.held = null;
 				awakening.onEnter(player);
 			}
@@ -301,7 +301,7 @@ public final class AbilityServer {
 				return; // it ended itself
 			}
 			if (state.selected >= awakening.slots(player).size()) {
-				state.selected = 0;
+				state.selected = awakening.firstSlot(player);
 				changed = true;
 			}
 			changed |= tickHeld(player, state, now);
