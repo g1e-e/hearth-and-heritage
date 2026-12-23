@@ -5,6 +5,7 @@ import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
+import dev.g1ee.hearthandheritage.worldheart.WorldHeart;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -21,6 +22,7 @@ public class HearthAndHeritage implements ModInitializer {
 		HeritageServer.init();
 		AbilityServer.init();
 		Kindling.init();
+		WorldHeart.init();
 		LOGGER.info("Hearth & Heritage initialized.");
 	}
 

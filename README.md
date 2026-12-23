@@ -37,7 +37,11 @@ eventually, its own ability on the ability key.
 - **Resetting.** "Reset attunement" on the heritage panel gives up the attunement (after asking) and makes them
   a Kindling again. Progress on other artifacts is kept, and does not grow while they are The Hearth.
 
-There are no artifacts yet, so the slots accept nothing until the first one is added.
+### Artifacts
+
+- **World Heart.** The most powerful one. Place a dragon egg on top of an active beacon, which turns the
+  beam black, then have any lightning strike within 5 blocks of the egg. The egg becomes the World
+  Heart; the beacon stays. It can be equipped, but has no abilities yet.
 
 ## Config
 

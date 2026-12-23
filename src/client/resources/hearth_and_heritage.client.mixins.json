@@ -5,6 +5,7 @@
 	"client": [
 		"AbstractRecipeBookScreenAccessor",
 		"AbstractRecipeBookScreenMixin",
+		"BeaconRendererMixin",
 		"CreativeModeInventoryScreenMixin",
 		"EffectsInInventoryMixin",
 		"ImageButtonAccessor",

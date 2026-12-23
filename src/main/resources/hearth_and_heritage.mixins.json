@@ -5,6 +5,7 @@
 	"mixins": [
 		"AbstractContainerMenuMixin",
 		"InventoryMenuMixin",
+		"LightningBoltMixin",
 		"PlayerListMixin",
 		"PlayerMixin"
 	],
