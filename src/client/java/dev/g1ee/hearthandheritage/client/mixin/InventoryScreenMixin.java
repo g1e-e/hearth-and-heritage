@@ -5,11 +5,11 @@ import dev.g1ee.hearthandheritage.client.ability.AwakeningHotbar;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanel;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
+import dev.g1ee.hearthandheritage.client.gui.HeritageTabButton;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenPosition;
@@ -83,10 +83,10 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		}
 		hearthAndHeritage$panel = new HeritagePanel(this.font);
 		this.addWidget(hearthAndHeritage$panel);
-		hearthAndHeritage$toggle = this.addRenderableWidget(Button.builder(HEARTH_AND_HERITAGE$OPEN, b -> {
+		hearthAndHeritage$toggle = this.addRenderableWidget(new HeritageTabButton(HEARTH_AND_HERITAGE$OPEN, b -> {
 			ClientHeritageHud.setPanelOpen(!ClientHeritageHud.isPanelOpen());
 			hearthAndHeritage$relayout(true);
-		}).bounds(0, 0, HeritagePanel.TAB_WIDTH, HeritagePanel.TAB_HEIGHT).tooltip(Tooltip.create(HeritagePanel.LABEL)).build());
+		}));
 		hearthAndHeritage$relayout(false);
 	}
 
