@@ -98,15 +98,15 @@ public final class ClientKindling {
 		return confirmingRevert;
 	}
 
-	/** "Revert to Kindling", which turns into a cancel and a confirm button when pressed. */
+	/** "Reset attunement", which turns into a cancel and a confirm button when pressed. */
 	public static List<HeritageHudButton> buttons() {
 		if (!isHearth()) {
 			return List.of();
 		}
 		if (!confirmingRevert) {
 			return List.of(HeritageHudButton.action(
-					Component.translatable("gui.hearth_and_heritage.kindling.revert", Kindling.displayName(false)),
-					Component.translatable("gui.hearth_and_heritage.kindling.revert.tooltip"), () -> setConfirming(true)));
+					Component.translatable("gui.hearth_and_heritage.kindling.revert"),
+					Component.translatable("gui.hearth_and_heritage.kindling.revert.tooltip", Kindling.displayName(false)), () -> setConfirming(true)));
 		}
 		return List.of(
 				// Cancel takes the revert button's place, so a double-click does not confirm.

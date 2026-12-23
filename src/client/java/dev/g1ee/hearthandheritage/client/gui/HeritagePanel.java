@@ -49,11 +49,13 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private static final Component NO_HERITAGE = Component.translatable("heritage.hearth_and_heritage.none");
 	private static final Component NO_TIER = Component.translatable("heritage.hearth_and_heritage.tier.none");
 
-	private static final int INNER_X = 8;
 	private static final int INNER_WIDTH = WIDTH - 16;
 	private static final int NAME_Y = 10;
 	private static final int BUTTONS_Y = 48;
 	private static final int BUTTON_HEIGHT = 20;
+	/** Leaves a gap between the buttons and the panel's frame. */
+	private static final int BUTTON_X = 13;
+	private static final int BUTTON_WIDTH = WIDTH - 2 * BUTTON_X;
 	private static final int BUTTON_STEP = 22;
 	private static final int BUTTONS_PER_PAGE = 4;
 	/** With the attunement shown there is room for three buttons under it. */
@@ -148,7 +150,7 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 		if (data != null) {
 			for (HeritageHudButton entry : data.buttons()) {
 				Button button = Button.builder(labelFor(entry), b -> entry.onPress().run())
-					.bounds(0, 0, INNER_WIDTH, BUTTON_HEIGHT)
+					.bounds(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT)
 					.build();
 				if (entry.tooltip() != null) {
 					button.setTooltip(Tooltip.create(entry.tooltip()));
@@ -175,8 +177,8 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 			int indexOnPage = i - page * perPage;
 			boolean onPage = indexOnPage >= 0 && indexOnPage < perPage;
 			button.visible = onPage;
-			button.setSize(INNER_WIDTH, BUTTON_HEIGHT);
-			button.setPosition(x + INNER_X, y + buttonsY + BUTTON_STEP * Math.max(0, indexOnPage));
+			button.setSize(BUTTON_WIDTH, BUTTON_HEIGHT);
+			button.setPosition(x + BUTTON_X, y + buttonsY + BUTTON_STEP * Math.max(0, indexOnPage));
 		}
 		// Same arrow positions the vanilla recipe book page uses.
 		forwardButton.setPosition(x + 93, y + 137);

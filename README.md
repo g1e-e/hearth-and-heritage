@@ -34,7 +34,7 @@ eventually, its own ability on the ability key.
   without the item, in a side hotbar slot drawn apart from the rest, and can equip three others. While
   awakened, the number keys and scrolling pick the equipped slots, and the swap-offhand key selects
   and deselects the attuned one. The attuned artifact's passives always work; an equipped artifact's only while awakened with its slot selected.
-- **Reverting.** A button on the heritage panel gives up the attunement (after asking) and makes them
+- **Resetting.** "Reset attunement" on the heritage panel gives up the attunement (after asking) and makes them
   a Kindling again. Progress on other artifacts is kept, and does not grow while they are The Hearth.
 
 There are no artifacts yet, so the slots accept nothing until the first one is added.
