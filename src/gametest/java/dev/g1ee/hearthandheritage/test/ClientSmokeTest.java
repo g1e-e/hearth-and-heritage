@@ -55,11 +55,18 @@ public final class ClientSmokeTest implements FabricClientGameTest {
 			check(world.getServer().computeOnServer(server -> AbilityServer.selectedSlot(player(server))) == 1, "scrolling did not select slot 1 on the server");
 			context.takeScreenshot("hearth_and_heritage_slot_1");
 
-			context.runOnClient(client -> ClientHeritageHud.setPanelOpen(true));
+			context.runOnClient(client -> ClientHeritageHud.setPanelOpen(false));
 			context.setScreen(() -> new InventoryScreen(Objects.requireNonNull(Minecraft.getInstance().player)));
 			context.waitForScreen(InventoryScreen.class);
 			context.waitTicks(2);
-			context.takeScreenshot("hearth_and_heritage_inventory");
+			context.takeScreenshot("hearth_and_heritage_inventory_closed");
+			context.clickScreenButton(">");
+			context.waitTicks(2);
+			check(context.computeOnClient(client -> ClientHeritageHud.isPanelOpen()), "the > tab did not open the panel");
+			context.takeScreenshot("hearth_and_heritage_inventory_open");
+			context.clickScreenButton("<");
+			context.waitTicks(2);
+			check(!context.computeOnClient(client -> ClientHeritageHud.isPanelOpen()), "the < tab did not close the panel");
 			context.setScreen(() -> null);
 
 			context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));

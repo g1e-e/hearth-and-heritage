@@ -5,10 +5,11 @@ import dev.g1ee.hearthandheritage.client.ability.AwakeningHotbar;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanel;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
-import dev.g1ee.hearthandheritage.client.gui.HeritageToggleButton;
+import dev.g1ee.hearthandheritage.client.gui.HeritageTabButton;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenPosition;
@@ -26,7 +27,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Adds the heritage panel and its toggle button to the survival inventory.
+ * Adds the heritage panel to the survival inventory, opened and closed with a small tab button on the
+ * right edge of the inventory (or of the panel while it is open) showing {@code >} or {@code <}.
  *
  * <p>Layout, mirroring how vanilla makes room for the recipe book on the left:
  * <ul>
@@ -40,14 +42,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(InventoryScreen.class)
 public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<InventoryMenu> implements HeritagePanelHost {
-	/** Toggle button offset inside the inventory: just right of the recipe book button (at leftPos + 104). */
 	@Unique
-	private static final int HEARTH_AND_HERITAGE$BUTTON_X = 128;
+	private static final Component HEARTH_AND_HERITAGE$OPEN = Component.literal(">");
+	@Unique
+	private static final Component HEARTH_AND_HERITAGE$CLOSE = Component.literal("<");
 
 	@Unique
 	private @Nullable HeritagePanel hearthAndHeritage$panel;
 	@Unique
-	private @Nullable HeritageToggleButton hearthAndHeritage$toggle;
+	private @Nullable Button hearthAndHeritage$toggle;
 	@Unique
 	private @Nullable AbstractWidget hearthAndHeritage$recipeButton;
 
@@ -80,7 +83,7 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		}
 		hearthAndHeritage$panel = new HeritagePanel(this.font);
 		this.addWidget(hearthAndHeritage$panel);
-		hearthAndHeritage$toggle = this.addRenderableWidget(new HeritageToggleButton(0, 0, b -> {
+		hearthAndHeritage$toggle = this.addRenderableWidget(new HeritageTabButton(HEARTH_AND_HERITAGE$OPEN, b -> {
 			ClientHeritageHud.setPanelOpen(!ClientHeritageHud.isPanelOpen());
 			hearthAndHeritage$relayout(true);
 		}));
@@ -117,10 +120,11 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		// Keep the awakening hotbar's 22px on the right clear while it is showing.
 		int hudReserve = awakening != null ? AwakeningHotbar.BAR_THICKNESS : 0;
 		int extra = HeritagePanel.GAP + HeritagePanel.WIDTH;
+		int tab = HeritagePanel.GAP + HeritagePanel.TAB_WIDTH;
 
 		if (open && book.isVisible()) {
 			int bookLeft = book.updateScreenPosition(this.width, this.imageWidth);
-			boolean fitsBoth = !narrow && bookLeft + this.imageWidth + extra + hudReserve <= this.width;
+			boolean fitsBoth = !narrow && bookLeft + this.imageWidth + extra + tab + hudReserve <= this.width;
 			if (!fitsBoth) {
 				if (heritageJustToggled) {
 					book.toggleVisibility();
@@ -135,7 +139,7 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		boolean overlay = false;
 		int usable = this.width - hudReserve;
 		if (open && !book.isVisible()) {
-			int group = this.imageWidth + extra;
+			int group = this.imageWidth + extra + tab;
 			if (group <= usable) {
 				left = (usable - group) / 2;
 			} else if (group <= this.width) {
@@ -146,7 +150,7 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 		}
 		this.leftPos = left;
 
-		int panelX = overlay ? Math.max(0, usable - HeritagePanel.WIDTH) : left + this.imageWidth + HeritagePanel.GAP;
+		int panelX = overlay ? Math.max(0, usable - tab - HeritagePanel.WIDTH) : left + this.imageWidth + HeritagePanel.GAP;
 		hearthAndHeritage$panel.setVisible(open);
 		hearthAndHeritage$panel.setOverlay(overlay);
 		hearthAndHeritage$panel.setPosition(panelX, this.topPos);
@@ -155,6 +159,9 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
 			ScreenPosition pos = this.getRecipeBookButtonPosition();
 			hearthAndHeritage$recipeButton.setPosition(pos.x(), pos.y());
 		}
-		hearthAndHeritage$toggle.setPosition(left + HEARTH_AND_HERITAGE$BUTTON_X, this.height / 2 - 22);
+		// The tab sits on the right edge of whatever is rightmost: the panel when open, else the inventory.
+		int tabX = (open ? panelX + HeritagePanel.WIDTH : left + this.imageWidth) + HeritagePanel.GAP;
+		hearthAndHeritage$toggle.setPosition(Math.min(tabX, this.width - HeritagePanel.TAB_WIDTH), this.topPos + (this.imageHeight - HeritagePanel.TAB_HEIGHT) / 2);
+		hearthAndHeritage$toggle.setMessage(open ? HEARTH_AND_HERITAGE$CLOSE : HEARTH_AND_HERITAGE$OPEN);
 	}
 }

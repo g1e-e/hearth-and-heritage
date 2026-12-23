@@ -36,6 +36,10 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	public static final int HEIGHT = 166;
 	/** Gap between the inventory and the panel (vanilla leaves ~2px between the recipe book and the inventory). */
 	public static final int GAP = 2;
+	/** Size of the tab button that opens and closes the panel. */
+	public static final int TAB_WIDTH = 12;
+	public static final int TAB_HEIGHT = 20;
+	public static final Component LABEL = Component.translatable("gui.hearth_and_heritage.heritage_button");
 
 	private static final Identifier RECIPE_BOOK_LOCATION = Identifier.withDefaultNamespace("textures/gui/recipe_book.png");
 	private static final WidgetSprites PAGE_FORWARD_SPRITES = new WidgetSprites(
