@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "hearth_and_heritage:item/world_heart"
+  }
+}

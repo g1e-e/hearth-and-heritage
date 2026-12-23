@@ -8,10 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Every artifact. Register during mod initialization on both sides. There are none yet, so for now
- * the artifact slots accept nothing.
- */
+/** Every artifact. Register during mod initialization on both sides. */
 public final class Artifacts {
 	private static final Map<Identifier, Artifact> BY_ID = new HashMap<>();
 	private static final Map<Item, Artifact> BY_ITEM = new HashMap<>();

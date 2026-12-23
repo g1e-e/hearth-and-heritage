@@ -12,7 +12,7 @@ import java.util.function.ToLongFunction;
 /**
  * One slot of an awakening's vertical hotbar: a name, an icon, a cooldown and the input bindings that
  * fire it while it is selected. A click only stops doing its vanilla thing when one of these
- * bindings matches it.
+ * bindings matches it, so a skill without bindings leaves every click alone.
  *
  * @param id            unique id, used for its cooldown and translation key {@code skill.<namespace>.<path>}
  * @param icon          what the hotbar slot shows
@@ -21,9 +21,6 @@ import java.util.function.ToLongFunction;
 public record AwakeningSkill(Identifier id, Supplier<ItemStack> icon, int cooldownTicks, List<InputBinding> bindings) {
 	public AwakeningSkill {
 		bindings = List.copyOf(bindings);
-		if (bindings.isEmpty()) {
-			throw new IllegalArgumentException("Skill " + id + " has no bindings");
-		}
 	}
 
 	/** The id this binding's cooldown runs under: its own if it has one, otherwise the whole skill's. */
