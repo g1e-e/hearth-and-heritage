@@ -42,14 +42,16 @@ eventually, its own ability on the ability key.
 - **World Heart.** The most powerful one. Place a dragon egg on top of an active beacon, which turns the
   beam black, then have any lightning strike within 5 blocks of the egg. The egg becomes the World
   Heart; the beacon stays.
-  - **Grab** (hold left click). Takes hold of the ground you look at, up to 64 blocks away, and pulls it along
-    your aim, so the path you draw is the shape you get. It also moves outward by itself, exponentially
-    faster: under a block in the first second, about 3 after two, 20 after three, and 128 blocks from you,
+  - **Grab** (hold left click). Puts a center of gravity on the ground you look at, up to 64 blocks away, which
+    then follows your aim. Wherever it goes, it drags the blocks around it to itself, and what gathers along its
+    path is the new terrain. It also moves outward by itself, exponentially faster: under a block in the first second, about 3 after two, 20 after three, and 128 blocks from you,
     where it stops, after four. Let go to leave the terrain as it is.
-  - Scroll while holding to change the size, from a single block to a hillside.
+  - Scroll while holding to change how far it pulls, from 2 to 32 blocks. It starts at 8.
   - Terrain moving faster than 10 blocks per second hurts and throws whatever it hits. Slower, it only pushes.
-  - Every block is dug out of the ground around the place you grabbed. A spike through the air gets thinner as
-    it runs out; terrain dragged along the ground keeps drawing more.
+  - Kept slow, it piles up a hill. Dragged along the ground it keeps finding more, and leaves a wall. Shot out
+    through the air it lives off what it gathered, and draws that out into a spike that ends in a point.
+  - Every block comes from the ground it passes; none are created or lost. Terrain from earlier grabs stays where
+    it is, unless that terrain is what you grab.
   - Everything moves except bedrock (and the inside of portals): builds, trees, chests and all. The block tag
     `hearth_and_heritage:world_heart_immovable` lists what stays. The patch right under your own feet is left alone.
   - Blocks keep their contents, data and state: chest and furnace items, sign text, a cauldron's water level.
@@ -70,11 +72,11 @@ eventually, its own ability on the ability key.
     "launchSeconds": 4.0,
     "acceleration": 1.865,
     "grabRange": 64.0,
-    "maxRadius": 16.0,
+    "maxPullRadius": 32.0,
     "safeSpeed": 10.0,
     "damagePerSpeed": 0.25,
     "maxDamage": 40.0,
-    "blocksPerTick": 3000
+    "blocksPerTick": 1200
   }
 }
 ```

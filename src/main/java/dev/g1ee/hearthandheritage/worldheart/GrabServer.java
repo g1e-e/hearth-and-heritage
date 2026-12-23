@@ -28,9 +28,9 @@ import java.util.UUID;
 
 /** Starts, runs and ends {@link Grab}s, with their size, sounds and heartbeat. */
 public final class GrabServer {
-	/** The sizes scrolling goes through, as radii. The first is a single block wide. */
-	private static final double[] SIZES = {0.5, 1.5, 2.5, 4.0, 6.0, 9.0, 12.0, 16.0, 20.0, 24.0};
-	private static final int DEFAULT_SIZE = 2;
+	/** The sizes scrolling goes through: how far the pull reaches, in blocks. */
+	private static final double[] SIZES = {2.0, 3.0, 5.0, 8.0, 12.0, 16.0, 20.0, 26.0, 32.0};
+	private static final int DEFAULT_SIZE = 3;
 	private static final int SLOWEST_BEAT = 22;
 	private static final int FASTEST_BEAT = 2;
 
@@ -105,7 +105,7 @@ public final class GrabServer {
 	}
 
 	private static double size(int index) {
-		return Math.min(SIZES[index], HearthConfig.grab().maxRadius);
+		return Math.min(SIZES[index], HearthConfig.grab().maxPullRadius);
 	}
 
 	private static int sizeIndex(ServerPlayer player) {
@@ -156,12 +156,12 @@ public final class GrabServer {
 			return;
 		}
 		int index = Math.clamp(sizeIndex(player) + direction, 0, SIZES.length - 1);
-		while (index > 0 && SIZES[index - 1] >= HearthConfig.grab().maxRadius) {
+		while (index > 0 && SIZES[index - 1] >= HearthConfig.grab().maxPullRadius) {
 			index--;
 		}
 		LAST_SIZE.put(player.getUUID(), index);
-		held.grab.setSize(size(index));
-		player.sendOverlayMessage(Component.translatable("skill.hearth_and_heritage.world_heart.size", Math.round(size(index) * 2.0)));
+		held.grab.setRadius(size(index));
+		player.sendOverlayMessage(Component.translatable("skill.hearth_and_heritage.world_heart.size", Math.round(size(index))));
 	}
 
 	private static void release(ServerPlayer player) {

@@ -22,17 +22,23 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** The World Heart's grab with real clicks, aim and scrolling, on a superflat world. */
 public final class ClientGrabTest implements FabricClientGameTest {
 	/** Where the things with contents, text or a level start out. */
 	private static final List<BlockPos> THINGS = List.of(new BlockPos(4, -60, 6), new BlockPos(5, -60, 6), new BlockPos(7, -59, 11),
 			new BlockPos(5, -60, 8), new BlockPos(4, -59, 12), new BlockPos(7, -57, 12), new BlockPos(-4, -60, 7));
+
+	/** On the way of the launch, far out of reach of where it starts. */
+	private static final BlockPos ON_THE_WAY = new BlockPos(0, -61, 26);
 
 	/** @param blocks everything but bedrock and air */
 	private record Count(int blocks, int bedrock, int raised) {
@@ -142,6 +148,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		server.runCommand("setblock 4 -59 12 oak_wall_sign[facing=west]{front_text:{messages:[\"hearth\",\"\",\"\",\"\"]}}");
 		server.runCommand("setblock 7 -57 12 torch");
 		server.runCommand("setblock -4 -60 7 anvil");
+		server.runCommand("setblock 0 -61 26 gold_block");
 		// Right beside where the ground is grabbed, and far out where it launches.
 		server.runCommand("summon cow 1.5 -60 8.5 {NoAI:1b}");
 		server.runCommand("summon iron_golem 0.5 -59 60.5 {NoAI:1b,NoGravity:1b}");
@@ -158,6 +165,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		world.getClientLevel().waitForChunksRender(false);
 		context.waitTicks(20);
 		Count before = count(server);
+		Map<BlockPos, BlockState> things = server.computeOnServer(s -> THINGS.stream().collect(Collectors.toMap(pos -> pos, pos -> s.overworld().getBlockState(pos))));
 		float cow = health(server, EntityType.COW);
 		float golem = health(server, EntityType.IRON_GOLEM);
 		context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
@@ -208,9 +216,14 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		check(after.blocks() == before.blocks(), "ground went from " + before.blocks() + " to " + after.blocks() + " blocks");
 		check(after.bedrock() == before.bedrock(), "bedrock moved");
 		for (BlockPos pos : THINGS) {
-			String left = server.computeOnServer(s -> s.overworld().getBlockState(pos).toString());
-			check(left.contains("air"), "still at " + pos.toShortString() + ": " + left);
+			boolean moved = server.computeOnServer(s -> s.overworld().getBlockState(pos) != things.get(pos)); // terrain may stand there now
+			check(moved, "still at " + pos.toShortString() + ": " + things.get(pos));
 		}
+		check(server.computeOnServer(s -> !s.overworld().getBlockState(ON_THE_WAY).is(Blocks.GOLD_BLOCK)), "did not drag in what it passed");
+		check(server.computeOnServer(s -> BlockPos.betweenClosedStream(-20, -64, 0, 20, 0, 140).anyMatch(pos -> s.overworld().getBlockState(pos).is(Blocks.GOLD_BLOCK))),
+				"lost what it dragged in on the way");
+		check(server.computeOnServer(s -> BlockPos.betweenClosedStream(-6, -62, 120, 6, -40, 135).anyMatch(pos -> pos.getY() > -61 && !s.overworld().getBlockState(pos).isAir())),
+				"the spike does not reach all the way out");
 		checkSaved(server);
 		context.getInput().lookAt(-35.0F, 15.0F);
 		context.waitTicks(20);
