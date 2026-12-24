@@ -64,8 +64,8 @@ eventually, its own ability on the ability key.
     trains, with what is in them. What it leaves behind keeps moving. Tanks and vaults come off whole. A train's
     wheels come last, once nothing else is left of the train. Curved tracks drop as items, and a carriage halfway
     through a portal is left alone.
-  - With Sable it also pulls blocks off physics structures. There is no official Sable for this Minecraft version
-    and this part has only been compiled, never run.
+  - With Sable it also pulls blocks off physics structures. There is no official Sable for this Minecraft
+    version; this was tested with an unofficial port of Sable 2.0.6.
 
 ## Config
 
@@ -141,7 +141,7 @@ New conditions are added once in `InputConditions` and reused by every skill. Se
 CI runs all of them on every push and keeps the client screenshots as a build artifact.
 
 `./gradlew runClientGameTest -PwithCreate` runs the client tests with Create Fly installed, and adds the ones for
-its contraptions and trains. Create Fly and Sable are optional: only `compat/` and `mixin/create/` refer to them.
+its contraptions and trains. `-PsableJar=<path to a Sable jar>` does the same for Sable, which CI does not run. Create Fly and Sable are optional: only `compat/` and `mixin/create/` refer to them.
 
 ## License
 

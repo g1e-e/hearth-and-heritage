@@ -63,6 +63,13 @@ dependencies {
 	if (project.hasProperty('withCreate')) {
 		gametestRuntimeOnly "maven.modrinth:create-fly:${project.create_fly_version}"
 	}
+	gametestCompileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${project.sable_companion_version}") {
+		transitive = false
+	}
+	// -PsableJar=/path/to/sable.jar tests it on physics structures. No Sable for this Minecraft version is published.
+	if (project.hasProperty('sableJar')) {
+		gametestRuntimeOnly files(project.property('sableJar'))
+	}
 }
 
 processResources {
