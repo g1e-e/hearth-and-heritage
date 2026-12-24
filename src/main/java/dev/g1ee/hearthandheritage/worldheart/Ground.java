@@ -1,6 +1,7 @@
 package dev.g1ee.hearthandheritage.worldheart;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.compat.MovingBlocks;
 import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
@@ -43,6 +44,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +53,7 @@ import java.util.Map;
  * The world's blocks as a grab sees them. {@link #pull} drags the blocks around the center of gravity out
  * of the world, so nothing is ever created from nothing. Everything moves, builds, trees and chests
  * included, except the {@code world_heart_immovable} tag: bedrock and the inside of portals. Blocks keep
- * their state and their block entity data.
+ * their state and their block entity data. That goes for {@link MovingBlocks} too.
  */
 final class Ground {
 	static final TagKey<Block> IMMOVABLE = TagKey.create(Registries.BLOCK, HearthAndHeritage.id("world_heart_immovable"));
@@ -231,6 +233,7 @@ final class Ground {
 	void pull(Vec3 center, double radius, boolean onSurface, double keep, int count, List<Taken> into) {
 		digAt.clear();
 		int wanted = into.size() + count;
+		pullMoving(center, radius, wanted, into);
 		int centerX = Mth.floor(center.x);
 		int centerZ = Mth.floor(center.z);
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -250,14 +253,57 @@ final class Ground {
 		}
 	}
 
+	/** The same for contraptions, trains and physics structures of other mods, nearest first. What they lose is gone from them. */
+	private void pullMoving(Vec3 center, double radius, int wanted, List<Taken> into) {
+		List<MovingBlocks.Found> blocks = new ArrayList<>();
+		MovingBlocks.find(level, center, radius, block -> {
+			if (mayTake(BlockPos.containing(block.at()), block.at(), block.state())) {
+				blocks.add(block);
+			}
+		});
+		blocks.sort(Comparator.comparingDouble(block -> block.at().distanceToSqr(center)));
+		for (MovingBlocks.Found block : blocks) {
+			if (into.size() >= wanted) {
+				break;
+			}
+			BlockPos stored = block.stored();
+			if (stored == null) {
+				block.take().forEach(piece -> takePiece(piece, into));
+				continue;
+			}
+			BlockState state = level.getBlockState(stored); // may have come off with one before it
+			if (isLoose(level, state)) {
+				lift(stored, state);
+			} else if (!isOpen(state)) {
+				into.add(remove(stored, state));
+			}
+		}
+		MovingBlocks.finish();
+	}
+
+	private void takePiece(MovingBlocks.Piece piece, List<Taken> into) {
+		BlockPos from = BlockPos.containing(piece.from());
+		if (isPartOfTwo(piece.state())) {
+			Block.dropResources(piece.state(), level, from);
+		} else if (isLoose(level, piece.state())) {
+			loose.add(new Loose(++lastId, moved(piece.state()), piece.data(), from));
+		} else if (!isOpen(piece.state())) {
+			into.add(new Taken(++lastId, from, moved(piece.state()), piece.data()));
+		}
+	}
+
 	private boolean isOwnTerrain(BlockPos pos) {
 		long packed = pos.asLong();
 		return owned.contains(packed) || left.contains(packed) || !pullShaped && shaped.contains(packed);
 	}
 
 	private boolean mayDig(BlockPos pos, BlockState state) {
-		double x = pos.getX() + 0.5 - player.getX();
-		double z = pos.getZ() + 0.5 - player.getZ();
+		return mayTake(pos, Vec3.atCenterOf(pos), state);
+	}
+
+	private boolean mayTake(BlockPos pos, Vec3 middle, BlockState state) {
+		double x = middle.x - player.getX();
+		double z = middle.z - player.getZ();
 		return !isImmovable(state) && x * x + z * z >= FOOTING_SQR && level.mayInteract(player, pos);
 	}
 
@@ -310,6 +356,10 @@ final class Ground {
 	}
 
 	private Taken remove(BlockPos pos, BlockState state) {
+		MovingBlocks.beforeRemoval(level, pos);
+		if (level.getBlockState(pos).is(state.getBlock())) {
+			state = level.getBlockState(pos);
+		}
 		CompoundTag data = dataAt(pos);
 		BlockPos above = pos.above();
 		BlockState aboveState = level.getBlockState(above);
@@ -317,16 +367,18 @@ final class Ground {
 		if (!aboveState.isAir() && fluid.isEmpty() && isOpen(aboveState)) {
 			level.setBlock(above, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
 		}
+		BlockPos from = MovingBlocks.toWorld(level, pos); // before Sable moves or removes the structure
 		// Under water, water takes its place right away rather than having to flow in.
 		boolean flooded = fluid.is(FluidTags.WATER) && fluid.isSource() || state.getFluidState().is(FluidTags.WATER);
 		clear(pos, state, (flooded ? Blocks.WATER : Blocks.AIR).defaultBlockState());
-		return new Taken(++lastId, pos, moved(state), data);
+		return new Taken(++lastId, from, moved(state), data);
 	}
 
 	/** Takes a block away without spilling its contents, after lifting off everything that hung on it. */
 	private void clear(BlockPos pos, BlockState state, BlockState left) {
 		int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS;
 		level.setBlock(pos, left, quiet | Block.UPDATE_KNOWN_SHAPE);
+		MovingBlocks.afterRemoval(level, pos, state);
 		for (Direction direction : Direction.values()) {
 			BlockPos side = pos.relative(direction);
 			if (isLoaded(side.getX(), side.getZ())) {
@@ -347,7 +399,8 @@ final class Ground {
 			level.destroyBlock(pos, true, player);
 			return;
 		}
-		loose.add(new Loose(++lastId, moved(state), dataAt(pos), pos));
+		MovingBlocks.beforeRemoval(level, pos);
+		loose.add(new Loose(++lastId, moved(state), dataAt(pos), MovingBlocks.toWorld(level, pos)));
 		clear(pos, state, state.getFluidState().createLegacyBlock());
 	}
 

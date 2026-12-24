@@ -60,6 +60,12 @@ eventually, its own ability on the ability key.
     Torches, signs, anvils and the like are put on the outside of the new terrain when you let go. Whatever finds
     no place there drops as an item, and so do doors, beds and tall flowers.
   - Sand, gravel and concrete powder are pressed into sandstone, andesite and concrete so they hold.
+  - With [Create Fly](https://modrinth.com/mod/create-fly) it also pulls blocks off moving contraptions and
+    trains, with what is in them. What it leaves behind keeps moving. Tanks and vaults come off whole. A train's
+    wheels come last, once nothing else is left of the train. Curved tracks drop as items, and a carriage halfway
+    through a portal is left alone.
+  - With Sable it also pulls blocks off physics structures. There is no official Sable for this Minecraft version
+    and this part has only been compiled, never run.
 
 ## Config
 
@@ -133,6 +139,9 @@ New conditions are added once in `InputConditions` and reused by every skill. Se
 ```
 
 CI runs all of them on every push and keeps the client screenshots as a build artifact.
+
+`./gradlew runClientGameTest -PwithCreate` runs the client tests with Create Fly installed, and adds the ones for
+its contraptions and trains. Create Fly and Sable are optional: only `compat/` and `mixin/create/` refer to them.
 
 ## License
 

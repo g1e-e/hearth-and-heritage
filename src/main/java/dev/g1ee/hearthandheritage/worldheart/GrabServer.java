@@ -1,11 +1,13 @@
 package dev.g1ee.hearthandheritage.worldheart;
 
 import dev.g1ee.hearthandheritage.ability.input.HeldAction;
+import dev.g1ee.hearthandheritage.compat.MovingBlocks;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -119,13 +121,21 @@ public final class GrabServer {
 		GrabSettings settings = HearthConfig.grab();
 		ServerLevel level = player.level();
 		Vec3 eye = player.getEyePosition();
-		BlockHitResult hit = level.clip(new ClipContext(eye, eye.add(player.getLookAngle().scale(settings.grabRange)),
-				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-		if (hit.getType() == HitResult.Type.MISS) {
+		Vec3 end = eye.add(player.getLookAngle().scale(settings.grabRange));
+		BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		boolean missed = hit.getType() == HitResult.Type.MISS;
+		Vec3 at = missed ? end : MovingBlocks.toWorld(level, hit.getLocation());
+		BlockState state = missed ? null : level.getBlockState(hit.getBlockPos());
+		BlockPos pos = missed ? null : MovingBlocks.toWorld(level, hit.getBlockPos());
+		MovingBlocks.Found moving = MovingBlocks.clip(level, eye, at);
+		if (moving != null) {
+			at = moving.at();
+			state = moving.state();
+			pos = BlockPos.containing(at);
+		} else if (missed) {
 			return false;
 		}
-		BlockState state = level.getBlockState(hit.getBlockPos());
-		if (Ground.isImmovable(state) || !level.mayInteract(player, hit.getBlockPos())) {
+		if (Ground.isImmovable(state) || !level.mayInteract(player, pos)) {
 			player.sendOverlayMessage(Component.translatable("skill.hearth_and_heritage.world_heart.immovable"));
 			return false;
 		}
@@ -133,8 +143,8 @@ public final class GrabServer {
 		if (shaped.size() > MAX_SHAPED) {
 			shaped.clear();
 		}
-		HELD.put(player.getUUID(), new Held(new Grab(player, hit.getLocation(), hit.getBlockPos(), size(sizeIndex(player)), settings, shaped)));
-		level.playSound(null, hit.getBlockPos(), state.getSoundType().getBreakSound(), SoundSource.PLAYERS, 1.0F, 0.6F);
+		HELD.put(player.getUUID(), new Held(new Grab(player, at, pos, size(sizeIndex(player)), settings, shaped)));
+		level.playSound(null, pos, state.getSoundType().getBreakSound(), SoundSource.PLAYERS, 1.0F, 0.6F);
 		return true;
 	}
 

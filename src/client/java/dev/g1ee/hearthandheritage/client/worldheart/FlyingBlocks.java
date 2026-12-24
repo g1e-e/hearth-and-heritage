@@ -1,5 +1,7 @@
 package dev.g1ee.hearthandheritage.client.worldheart;
 
+import dev.g1ee.hearthandheritage.compat.MovingBlocks;
+import dev.g1ee.hearthandheritage.network.ContraptionBlocksTakenPayload;
 import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -51,6 +53,8 @@ public final class FlyingBlocks {
 
 	public static void init() {
 		ClientPlayNetworking.registerGlobalReceiver(GrabMovesPayload.TYPE, (payload, context) -> receive(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ContraptionBlocksTakenPayload.TYPE,
+				(payload, context) -> MovingBlocks.taken(context.player().level().getEntity(payload.entity()), payload.blocks()));
 		ClientTickEvents.END_CLIENT_TICK.register(FlyingBlocks::tick);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
 		LevelRenderEvents.END_EXTRACTION.register(FlyingBlockRenderer::extract);
