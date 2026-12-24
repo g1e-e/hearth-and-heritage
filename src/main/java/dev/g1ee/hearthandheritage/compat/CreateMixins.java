@@ -9,15 +9,22 @@ import java.util.Set;
 
 /** Lists the mixins into Create only when it is there. */
 public final class CreateMixins implements IMixinConfigPlugin {
+	/** Whether this is for the config with the client\'s mixins. */
+	private boolean client;
+
 	@Override
 	public List<String> getMixins() {
-		return MovingBlocks.CREATE
-				? List.of("CarriageContraptionAccessor", "ContraptionAccessor", "ControlledContraptionEntityAccessor", "MountedStorageManagerAccessor")
-				: List.of();
+		if (!MovingBlocks.CREATE) {
+			return List.of();
+		}
+		return client
+				? List.of("RailwayPacketsMixin")
+				: List.of("CarriageContraptionAccessor", "ContraptionAccessor", "ControlledContraptionEntityAccessor", "MountedStorageManagerAccessor");
 	}
 
 	@Override
 	public void onLoad(String mixinPackage) {
+		client = mixinPackage.contains(".client.");
 	}
 
 	@Override

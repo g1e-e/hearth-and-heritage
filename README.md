@@ -141,7 +141,7 @@ New conditions are added once in `InputConditions` and reused by every skill. Se
 CI runs all of them on every push and keeps the client screenshots as a build artifact.
 
 `./gradlew runClientGameTest -PwithCreate` runs the client tests with Create Fly installed, and adds the ones for
-its contraptions and trains. `-PsableJar=<path to a Sable jar>` does the same for Sable, which CI does not run. Create Fly and Sable are optional: only `compat/` and `mixin/create/` refer to them.
+its contraptions and trains. `-PsableJar=<path to a Sable jar>` does the same for Sable, which CI does not run. Create Fly and Sable are optional: only `compat/` and the `mixin/create/` packages refer to them.
 
 ## License
 

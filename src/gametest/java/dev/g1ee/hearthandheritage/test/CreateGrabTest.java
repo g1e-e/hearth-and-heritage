@@ -233,11 +233,14 @@ final class CreateGrabTest {
 
 		// All of it, from its edge.
 		radius(server, 16.0);
-		server.runCommand("tp @a 0.5 -60 0.5 0 0");
-		context.getInput().lookAt(12.0F, 5.0F);
+		context.getInput().lookAt(6.0F, -5.0F);
 		hold(context);
+		for (int i = 0; i < 3; i++) {
+			context.waitTick();
+			context.getInput().scroll(1); // it pulls from up to 8 blocks away at first
+		}
 		for (int i = 1; i <= 45; i++) {
-			context.getInput().lookAt(12.0F - i * 0.3F, 5.0F - i * 0.4F);
+			context.getInput().lookAt(6.0F - i * 0.25F, -5.0F - i * 0.3F);
 			context.waitTick();
 		}
 		context.takeScreenshot("create_contraption_pulled");

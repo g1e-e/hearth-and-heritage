@@ -103,6 +103,14 @@ public final class MovingBlocks {
 		}
 	}
 
+	/**
+	 * For a block that forms a bigger one with its neighbours, like Create's tanks: makes its data that of a
+	 * single one, which joins the others in its next tick. Returns whether this is such a block.
+	 */
+	public static boolean joinLater(BlockState state, CompoundTag data) {
+		return CREATE && CreateBlocks.joinLater(state, data);
+	}
+
 	/** Where something in the level is seen: elsewhere if it is part of a Sable structure. */
 	public static Vec3 toWorld(ServerLevel level, Vec3 stored) {
 		return SABLE ? SableBlocks.toWorld(level, stored) : stored;

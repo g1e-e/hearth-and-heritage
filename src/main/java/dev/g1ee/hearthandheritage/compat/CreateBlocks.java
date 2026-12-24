@@ -214,9 +214,7 @@ final class CreateBlocks {
 			Vec3 at = toWorld.apply(entity.toGlobalVector(Vec3.atCenterOf(info.pos()), 1.0F));
 			CompoundTag data = info.nbt() == null ? null : info.nbt().copy();
 			if (data != null) {
-				if (info.state().getBlock() instanceof FluidTankBlock || info.state().getBlock() instanceof ItemVaultBlock) {
-					alone(data);
-				}
+				joinLater(info.state(), data);
 				BlockPos pos = BlockPos.containing(at);
 				BlockEntity holder = BlockEntity.loadStatic(pos, info.state(), data, level.registryAccess());
 				if (holder != null) {
@@ -241,13 +239,17 @@ final class CreateBlocks {
 	}
 
 	/** The tank or vault this was part of is no more: it is one of its own, until it looks for others around it. */
-	private static void alone(CompoundTag data) {
+	static boolean joinLater(BlockState state, CompoundTag data) {
+		if (!(state.getBlock() instanceof FluidTankBlock) && !(state.getBlock() instanceof ItemVaultBlock)) {
+			return false;
+		}
 		data.remove("Controller");
 		data.remove("LastKnownPos");
 		data.putInt("Size", 1);
 		data.putInt("Height", 1); // of a tank
 		data.putInt("Length", 1); // of a vault
 		data.putBoolean("Uninitialized", true);
+		return true;
 	}
 
 	private static void stopActor(Contraption contraption, BlockPos pos) {

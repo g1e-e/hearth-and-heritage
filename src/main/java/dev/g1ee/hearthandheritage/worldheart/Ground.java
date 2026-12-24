@@ -411,7 +411,9 @@ final class Ground {
 		if (state.getBlock() instanceof CrossCollisionBlock || state.getBlock() instanceof WallBlock || state.getBlock() instanceof StairBlock) {
 			state = Block.updateFromNeighbourShapes(state, level, pos); // fences and walls join their new neighbours
 		}
-		level.setBlock(pos, state, Block.UPDATE_CLIENTS);
+		// These would join their neighbours when placed, and loading their data after that would undo half of it.
+		boolean joinsLater = data != null && MovingBlocks.joinLater(state, data);
+		level.setBlock(pos, state, Block.UPDATE_CLIENTS | (joinsLater ? Block.UPDATE_SKIP_ON_PLACE : 0));
 		BlockEntity entity = data == null ? null : level.getBlockEntity(pos);
 		if (entity != null) {
 			load(entity, data);
