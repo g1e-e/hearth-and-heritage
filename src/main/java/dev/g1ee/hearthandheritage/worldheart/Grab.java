@@ -1,6 +1,8 @@
 package dev.g1ee.hearthandheritage.worldheart;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
+import dev.g1ee.hearthandheritage.network.ModNetworking;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -91,6 +93,12 @@ final class Grab {
 		}
 	}
 
+	/** How far from the center players still get to see the blocks move. */
+	private static final double SEEN_FROM = 256.0;
+
+	private static int lastId;
+
+	private final int id = ++lastId;
 	private final ServerLevel level;
 	private final ServerPlayer player;
 	private final GrabSettings settings;
@@ -109,6 +117,8 @@ final class Grab {
 	private int leftBlocks;
 	/** Blocks pulled out of the world that have not been put down yet. Empty again after nearly every tick. */
 	private final List<Ground.Taken> hand = new ArrayList<>();
+	/** Where blocks went in this tick, for the clients to show. */
+	private final List<GrabMovesPayload.Move> moves = new ArrayList<>();
 	/** Everything grabs have put down in this level, this one included. */
 	private final LongSet shaped;
 	private final Ground ground;
@@ -223,12 +233,14 @@ final class Grab {
 		}
 		leaveBehind(firstNew, from < maxDistance);
 		shape();
+		show(false);
 	}
 
 	/** Keeps filling in what is left after letting go. Returns false once done. */
 	boolean settle() {
 		ground.newTick();
 		shape();
+		show(false);
 		if ((!hand.isEmpty() || !unfilled.isEmpty()) && ++settled < SETTLE_TICKS) {
 			return true;
 		}
@@ -244,7 +256,22 @@ final class Grab {
 		}
 		ground.drop(hand, BlockPos.containing(tip).above());
 		hand.clear();
-		ground.putBackLoose(new LongArrayList(owned), occupied());
+		ground.putBackLoose(new LongArrayList(owned), occupied(), moves);
+		show(true);
+	}
+
+	/** Tells everyone near what moved, so they see the blocks on their way. */
+	private void show(boolean done) {
+		List<GrabMovesPayload.Lift> lifted = new ArrayList<>();
+		ground.newlyLifted().forEach(thing -> lifted.add(new GrabMovesPayload.Lift(thing.from(), thing.state())));
+		hand.forEach(block -> lifted.add(new GrabMovesPayload.Lift(block.from(), block.state())));
+		GrabMovesPayload payload = new GrabMovesPayload(id, tip, (float) Math.cbrt(3.0 * mass / (4.0 * Math.PI)), List.copyOf(moves), lifted, done);
+		moves.clear();
+		for (ServerPlayer other : level.players()) {
+			if (other.distanceToSqr(tip) < SEEN_FROM * SEEN_FROM) {
+				ModNetworking.send(other, payload);
+			}
+		}
 	}
 
 	// --- the path ---------------------------------------------------------------------------------
@@ -508,6 +535,7 @@ final class Grab {
 				ground.lift(pos, there);
 			}
 			ground.put(pos, blocks.get(i).state(), blocks.get(i).data());
+			moves.add(new GrabMovesPayload.Move(blocks.get(i).from(), pos, blocks.get(i).state()));
 			owned.add(packed);
 			shaped.add(packed);
 			if (!unfilled.remove(packed)) {

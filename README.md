@@ -50,6 +50,8 @@ eventually, its own ability on the ability key.
   - Terrain moving faster than 10 blocks per second hurts and throws whatever it hits. Slower, it only pushes.
   - Kept slow, it piles up a hill. Dragged along the ground it keeps finding more, and leaves a wall. Shot out
     through the air it lives off what it gathered, and draws that out into a spike that ends in a point.
+  - You see the blocks fly from the ground to their new place, which trails up to about half a second behind.
+    Past 6000 in the air at once, further ones just appear.
   - Every block comes from the ground it passes; none are created or lost. Terrain from earlier grabs stays where
     it is, unless that terrain is what you grab.
   - Everything moves except bedrock (and the inside of portals): builds, trees, chests and all. The block tag

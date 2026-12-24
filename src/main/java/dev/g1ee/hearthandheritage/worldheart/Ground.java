@@ -1,6 +1,7 @@
 package dev.g1ee.hearthandheritage.worldheart;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongList;
@@ -68,9 +69,10 @@ final class Ground {
 	/**
 	 * A block on its way into the new terrain.
 	 *
+	 * @param from where it was taken from
 	 * @param data its block entity's data (contents, text and so on), if it has one
 	 */
-	record Taken(BlockState state, @Nullable CompoundTag data) {
+	record Taken(BlockPos from, BlockState state, @Nullable CompoundTag data) {
 		/**
 		 * What goes on top, lowest first: blocks with data, so chests can be found, then what grows on
 		 * the surface, then soil, then stone.
@@ -100,6 +102,8 @@ final class Ground {
 	private final LongSet shaped;
 	private final Long2BooleanOpenHashMap loadedChunks = new Long2BooleanOpenHashMap();
 	private final List<Loose> loose = new ArrayList<>();
+	/** How many of those {@link #newlyLifted} has returned. */
+	private int reported;
 	private final boolean pullShaped;
 	/** Where blocks were taken from. The surface the center follows is the one from before. */
 	private final LongOpenHashSet hollowed = new LongOpenHashSet();
@@ -314,7 +318,7 @@ final class Ground {
 		// Under water, water takes its place right away rather than having to flow in.
 		boolean flooded = fluid.is(FluidTags.WATER) && fluid.isSource() || state.getFluidState().is(FluidTags.WATER);
 		clear(pos, state, (flooded ? Blocks.WATER : Blocks.AIR).defaultBlockState());
-		return new Taken(moved(state), data);
+		return new Taken(pos, moved(state), data);
 	}
 
 	/** Takes a block away without spilling its contents, after lifting off everything that hung on it. */
@@ -366,8 +370,19 @@ final class Ground {
 		}
 	}
 
-	/** Puts everything that was lifted off onto the outside of the new terrain. What finds no place drops as an item. */
-	void putBackLoose(LongList terrain, LongSet occupied) {
+	/** What was lifted off since this was last asked. */
+	List<Loose> newlyLifted() {
+		List<Loose> lifted = List.copyOf(loose.subList(reported, loose.size()));
+		reported = loose.size();
+		return lifted;
+	}
+
+	/**
+	 * Puts everything that was lifted off onto the outside of the new terrain. What finds no place drops as an item.
+	 *
+	 * @param moves gets where everything went
+	 */
+	void putBackLoose(LongList terrain, LongSet occupied, List<GrabMovesPayload.Move> moves) {
 		newTick();
 		RandomSource random = level.getRandom();
 		for (Loose thing : loose) {
@@ -376,6 +391,7 @@ final class Ground {
 				BlockPos on = BlockPos.of(terrain.getLong(random.nextInt(terrain.size())));
 				for (Direction direction : SIDES) {
 					if (putOn(on.relative(direction), thing, occupied)) {
+						moves.add(new GrabMovesPayload.Move(thing.from(), on.relative(direction), thing.state()));
 						done = true;
 						break;
 					}
@@ -386,6 +402,7 @@ final class Ground {
 			}
 		}
 		loose.clear();
+		reported = 0;
 	}
 
 	private boolean putOn(BlockPos pos, Loose thing, LongSet occupied) {

@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.test;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
+import dev.g1ee.hearthandheritage.client.worldheart.FlyingBlocks;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
@@ -19,6 +20,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
@@ -108,6 +110,26 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		check(found.equals(expected), "saved " + found + " instead of " + expected);
 	}
 
+	/** Once everything has landed, the player sees exactly the world the server has. */
+	private static void checkSeen(ClientGameTestContext context, TestServerContext server) {
+		context.waitFor(client -> FlyingBlocks.count() == 0);
+		context.waitTicks(3);
+		List<BlockState> there = server.computeOnServer(s -> states(s.overworld()));
+		List<BlockState> seen = context.computeOnClient(client -> states(client.level));
+		int wrong = 0;
+		for (int i = 0; i < there.size(); i++) {
+			wrong += there.get(i) == seen.get(i) ? 0 : 1;
+		}
+		check(wrong == 0, wrong + " blocks look different from what they are");
+		check(context.computeOnClient(client -> BlockPos.betweenClosedStream(-30, -64, -10, 30, -30, 135).anyMatch(
+				pos -> client.level.getBlockEntity(pos) instanceof SignBlockEntity sign && sign.getFrontText().getMessage(0, false).getString().equals("hearth"))),
+				"the sign looks blank");
+	}
+
+	private static List<BlockState> states(Level level) {
+		return BlockPos.betweenClosedStream(-30, -64, -10, 30, -30, 135).map(level::getBlockState).toList();
+	}
+
 	private static float health(TestServerContext server, EntityType<? extends LivingEntity> type) {
 		return server.computeOnServer(s -> {
 			var found = s.overworld().getEntities(type, entity -> entity.isAlive());
@@ -187,6 +209,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 			context.getInput().lookAt(0.0F, 12.0F - i * 0.7F);
 			context.waitTick();
 		}
+		check(context.computeOnClient(client -> FlyingBlocks.count()) > 0, "no blocks are seen moving");
 		double[] out = new double[5];
 		out[1] = distance(server) - start;
 		check(health(server, EntityType.COW) == cow, "slowly moving terrain hurt a cow");
@@ -225,6 +248,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		check(server.computeOnServer(s -> BlockPos.betweenClosedStream(-6, -62, 120, 6, -40, 135).anyMatch(pos -> pos.getY() > -61 && !s.overworld().getBlockState(pos).isAir())),
 				"the spike does not reach all the way out");
 		checkSaved(server);
+		checkSeen(context, server);
 		context.getInput().lookAt(-35.0F, 15.0F);
 		context.waitTicks(20);
 		context.takeScreenshot("grab_house_after");
@@ -244,6 +268,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		context.waitTicks(50);
 		Count second = count(server);
 		check(second.blocks() == before.blocks(), "the second grab changed the amount of ground");
+		checkSeen(context, server);
 		check(second.raised() > after.raised() + 20, "raised went from " + after.raised() + " to " + second.raised());
 
 		// Bedrock is the one thing that cannot be grabbed.
