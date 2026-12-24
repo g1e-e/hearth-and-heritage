@@ -28,10 +28,12 @@ public record GrabMovesPayload(int grab, Vec3 center, float size, List<Move> mov
 	/** Far more than one tick can move. */
 	private static final int MAX_BLOCKS = 65536;
 
-	public record Move(BlockPos from, BlockPos to, BlockState state) {
+	/** @param id the block's number, the same as when it was lifted, if it was */
+	public record Move(int id, BlockPos from, BlockPos to, BlockState state) {
 	}
 
-	public record Lift(BlockPos from, BlockState state) {
+	/** @param id tells the blocks of one grab apart: several can come from the same place */
+	public record Lift(int id, BlockPos from, BlockState state) {
 	}
 
 	public static final Type<GrabMovesPayload> TYPE = new Type<>(HearthAndHeritage.id("grab_moves"));
@@ -45,12 +47,14 @@ public record GrabMovesPayload(int grab, Vec3 center, float size, List<Move> mov
 		BlockPos origin = BlockPos.containing(center);
 		buf.writeVarInt(moves.size());
 		for (Move move : moves) {
+			buf.writeVarInt(move.id());
 			writePos(buf, move.from(), origin);
 			writePos(buf, move.to(), origin);
 			buf.writeVarInt(Block.getId(move.state()));
 		}
 		buf.writeVarInt(lifted.size());
 		for (Lift lift : lifted) {
+			buf.writeVarInt(lift.id());
 			writePos(buf, lift.from(), origin);
 			buf.writeVarInt(Block.getId(lift.state()));
 		}
@@ -65,12 +69,12 @@ public record GrabMovesPayload(int grab, Vec3 center, float size, List<Move> mov
 		int moveCount = readCount(buf);
 		List<Move> moves = new ArrayList<>(moveCount);
 		for (int i = 0; i < moveCount; i++) {
-			moves.add(new Move(readPos(buf, origin), readPos(buf, origin), Block.stateById(buf.readVarInt())));
+			moves.add(new Move(buf.readVarInt(), readPos(buf, origin), readPos(buf, origin), Block.stateById(buf.readVarInt())));
 		}
 		int liftCount = readCount(buf);
 		List<Lift> lifted = new ArrayList<>(liftCount);
 		for (int i = 0; i < liftCount; i++) {
-			lifted.add(new Lift(readPos(buf, origin), Block.stateById(buf.readVarInt())));
+			lifted.add(new Lift(buf.readVarInt(), readPos(buf, origin), Block.stateById(buf.readVarInt())));
 		}
 		return new GrabMovesPayload(grab, center, size, moves, lifted, done);
 	}

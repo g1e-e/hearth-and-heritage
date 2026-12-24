@@ -25,12 +25,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** The World Heart's grab with real clicks, aim and scrolling, on a superflat world. */
@@ -41,6 +44,10 @@ public final class ClientGrabTest implements FabricClientGameTest {
 
 	/** On the way of the launch, far out of reach of where it starts. */
 	private static final BlockPos ON_THE_WAY = new BlockPos(0, -61, 26);
+
+	/** The most blocks one can fly in a tick, before the launch and during it. */
+	private static final double SLOW_FLIGHT = 4.0;
+	private static final double FAST_FLIGHT = 20.0;
 
 	/** @param blocks everything but bedrock and air */
 	private record Count(int blocks, int bedrock, int raised) {
@@ -126,6 +133,32 @@ public final class ClientGrabTest implements FabricClientGameTest {
 				"the sign looks blank");
 	}
 
+	/** Follows every block in the air from tick to tick. */
+	private static final class Flights {
+		private Map<Object, Vec3> before = Map.of();
+		/** Where the player could see a block one tick ago. */
+		private Set<BlockPos> solid = Set.of();
+
+		/** Waits a tick. No block may jump, or show up where there was none. */
+		void tick(ClientGameTestContext context, double furthest) {
+			solid = context.computeOnClient(client -> BlockPos.betweenClosedStream(-20, -64, -10, 20, -40, 135)
+					.filter(pos -> !client.level.getBlockState(pos).isAir()).map(BlockPos::immutable).collect(Collectors.toSet()));
+			context.waitTick();
+			Map<Object, Vec3> now = context.computeOnClient(client -> FlyingBlocks.positionsForTest());
+			now.forEach((block, at) -> {
+				Vec3 last = before.get(block);
+				if (last != null) {
+					check(last.distanceTo(at) <= furthest, "a flying block jumped from " + last + " to " + at);
+				} else {
+					// It may also have landed there and left again within this tick.
+					check(BlockPos.betweenClosedStream(AABB.unitCubeFromLowerCorner(at).inflate(1.0)).anyMatch(solid::contains)
+							|| now.entrySet().stream().anyMatch(other -> before.containsKey(other.getKey()) && other.getValue().distanceTo(at) < 1.0), "a block came out of thin air at " + at);
+				}
+			});
+			before = now;
+		}
+	}
+
 	private static List<BlockState> states(Level level) {
 		return BlockPos.betweenClosedStream(-30, -64, -10, 30, -30, 135).map(level::getBlockState).toList();
 	}
@@ -205,16 +238,19 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		context.waitTick();
 		double start = distance(server);
 		check(start > 5.0 && start < 12.0, "grabbed at " + start);
+		Flights flights = new Flights();
 		for (int i = 1; i <= 19; i++) {
 			context.getInput().lookAt(0.0F, 12.0F - i * 0.7F);
-			context.waitTick();
+			flights.tick(context, SLOW_FLIGHT);
 		}
 		check(context.computeOnClient(client -> FlyingBlocks.count()) > 0, "no blocks are seen moving");
 		double[] out = new double[5];
 		out[1] = distance(server) - start;
 		check(health(server, EntityType.COW) == cow, "slowly moving terrain hurt a cow");
 		for (int second = 2; second <= 4; second++) {
-			context.waitTicks(20);
+			for (int i = 0; i < 20; i++) {
+				flights.tick(context, second == 2 ? SLOW_FLIGHT : FAST_FLIGHT);
+			}
 			out[second] = distance(server) - start;
 		}
 		context.waitTicks(10);

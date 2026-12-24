@@ -263,8 +263,8 @@ final class Grab {
 	/** Tells everyone near what moved, so they see the blocks on their way. */
 	private void show(boolean done) {
 		List<GrabMovesPayload.Lift> lifted = new ArrayList<>();
-		ground.newlyLifted().forEach(thing -> lifted.add(new GrabMovesPayload.Lift(thing.from(), thing.state())));
-		hand.forEach(block -> lifted.add(new GrabMovesPayload.Lift(block.from(), block.state())));
+		ground.newlyLifted().forEach(thing -> lifted.add(new GrabMovesPayload.Lift(thing.id(), thing.from(), thing.state())));
+		hand.forEach(block -> lifted.add(new GrabMovesPayload.Lift(block.id(), block.from(), block.state())));
 		GrabMovesPayload payload = new GrabMovesPayload(id, tip, (float) Math.cbrt(3.0 * mass / (4.0 * Math.PI)), List.copyOf(moves), lifted, done);
 		moves.clear();
 		for (ServerPlayer other : level.players()) {
@@ -535,7 +535,7 @@ final class Grab {
 				ground.lift(pos, there);
 			}
 			ground.put(pos, blocks.get(i).state(), blocks.get(i).data());
-			moves.add(new GrabMovesPayload.Move(blocks.get(i).from(), pos, blocks.get(i).state()));
+			moves.add(new GrabMovesPayload.Move(blocks.get(i).id(), blocks.get(i).from(), pos, blocks.get(i).state()));
 			owned.add(packed);
 			shaped.add(packed);
 			if (!unfilled.remove(packed)) {

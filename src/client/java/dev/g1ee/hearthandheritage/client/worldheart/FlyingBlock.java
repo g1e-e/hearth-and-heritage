@@ -21,6 +21,7 @@ final class FlyingBlock {
 	private static final float TUMBLE = 0.7F;
 	/** How much of the way to where it should be a lifted block goes in one tick. */
 	private static final double PULL = 0.2;
+	private static final double SPEED_UP = 0.3;
 	/** How far above a buried block to look for the light it comes out into. */
 	private static final int BURIED = 16;
 
@@ -37,6 +38,8 @@ final class FlyingBlock {
 	private Vec3 center = Vec3.ZERO;
 	private final Vec3 side;
 	private double centerSize;
+	/** The fastest it may move right now, so it does not start off with a jerk. */
+	private double waitingSpeed;
 	private Vec3 before;
 	private int lastFollowed;
 
@@ -78,7 +81,7 @@ final class FlyingBlock {
 		this.state = state;
 	}
 
-	void flyTo(BlockPos to, int tick) {
+	void flyTo(BlockPos to, double tick) {
 		Vec3 speed = speed(tick);
 		start = position(tick);
 		startAngle = angle(tick);
@@ -92,9 +95,13 @@ final class FlyingBlock {
 	}
 
 	/** It has no place yet and stays near the center of the grab. */
-	void circle(int grab) {
+	void circle(int grab, double tick) {
 		if (to != null) {
-			// Its old place was only ever on the way here.
+			// It goes on from where it is now, not from where its last flight began.
+			start = position(tick);
+			before = start;
+			waitingSpeed = 0.0;
+			startAngle = angle(tick);
 			to = null;
 			heldBackState = null;
 			heldBackData = null;
@@ -128,7 +135,9 @@ final class FlyingBlock {
 		if (to == null) {
 			before = start;
 			Vec3 around = side.yRot((float) (tick * 0.12)).scale(centerSize + 1.5);
-			start = start.lerp(center.add(around).subtract(0.5, 0.5, 0.5), PULL);
+			Vec3 pulled = center.add(around).subtract(0.5, 0.5, 0.5).subtract(start).scale(PULL);
+			waitingSpeed += SPEED_UP;
+			start = start.add(pulled.length() > waitingSpeed ? pulled.normalize().scale(waitingSpeed) : pulled);
 			startTick = tick;
 		}
 		// Inside the ground there is no light at all, so it only fades slowly.

@@ -69,10 +69,11 @@ final class Ground {
 	/**
 	 * A block on its way into the new terrain.
 	 *
+	 * @param id   its number in this grab, for showing it on its way
 	 * @param from where it was taken from
 	 * @param data its block entity's data (contents, text and so on), if it has one
 	 */
-	record Taken(BlockPos from, BlockState state, @Nullable CompoundTag data) {
+	record Taken(int id, BlockPos from, BlockState state, @Nullable CompoundTag data) {
 		/**
 		 * What goes on top, lowest first: blocks with data, so chests can be found, then what grows on
 		 * the surface, then soil, then stone.
@@ -89,7 +90,7 @@ final class Ground {
 	}
 
 	/** A torch, sign or the like that was lifted off, to be put back on the new terrain. */
-	record Loose(BlockState state, @Nullable CompoundTag data, BlockPos from) {
+	record Loose(int id, BlockState state, @Nullable CompoundTag data, BlockPos from) {
 	}
 
 	private final ServerLevel level;
@@ -104,6 +105,7 @@ final class Ground {
 	private final List<Loose> loose = new ArrayList<>();
 	/** How many of those {@link #newlyLifted} has returned. */
 	private int reported;
+	private int lastId;
 	private final boolean pullShaped;
 	/** Where blocks were taken from. The surface the center follows is the one from before. */
 	private final LongOpenHashSet hollowed = new LongOpenHashSet();
@@ -318,7 +320,7 @@ final class Ground {
 		// Under water, water takes its place right away rather than having to flow in.
 		boolean flooded = fluid.is(FluidTags.WATER) && fluid.isSource() || state.getFluidState().is(FluidTags.WATER);
 		clear(pos, state, (flooded ? Blocks.WATER : Blocks.AIR).defaultBlockState());
-		return new Taken(pos, moved(state), data);
+		return new Taken(++lastId, pos, moved(state), data);
 	}
 
 	/** Takes a block away without spilling its contents, after lifting off everything that hung on it. */
@@ -345,7 +347,7 @@ final class Ground {
 			level.destroyBlock(pos, true, player);
 			return;
 		}
-		loose.add(new Loose(moved(state), dataAt(pos), pos));
+		loose.add(new Loose(++lastId, moved(state), dataAt(pos), pos));
 		clear(pos, state, state.getFluidState().createLegacyBlock());
 	}
 
@@ -391,7 +393,7 @@ final class Ground {
 				BlockPos on = BlockPos.of(terrain.getLong(random.nextInt(terrain.size())));
 				for (Direction direction : SIDES) {
 					if (putOn(on.relative(direction), thing, occupied)) {
-						moves.add(new GrabMovesPayload.Move(thing.from(), on.relative(direction), thing.state()));
+						moves.add(new GrabMovesPayload.Move(thing.id(), thing.from(), on.relative(direction), thing.state()));
 						done = true;
 						break;
 					}
@@ -432,7 +434,7 @@ final class Ground {
 
 	/** Drops blocks that found no place at all. */
 	void drop(List<Taken> blocks, BlockPos at) {
-		blocks.forEach(block -> drop(new Loose(block.state(), block.data(), at)));
+		blocks.forEach(block -> drop(new Loose(block.id(), block.state(), block.data(), at)));
 	}
 
 	/** Drops it as an item, which keeps its data too. */

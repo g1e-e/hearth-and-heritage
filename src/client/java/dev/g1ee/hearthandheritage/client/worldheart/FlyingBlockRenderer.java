@@ -47,6 +47,10 @@ final class FlyingBlockRenderer {
 	private FlyingBlockRenderer() {
 	}
 
+	static double now() {
+		return now;
+	}
+
 	static void extract(LevelExtractionContext context) {
 		now = FlyingBlocks.ticks() + context.deltaTracker().getGameTimeDeltaPartialTick(false);
 	}
