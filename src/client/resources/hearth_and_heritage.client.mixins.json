@@ -11,7 +11,19 @@
 		"ImageButtonAccessor",
 		"InventoryScreenMixin",
 		"MinecraftMixin",
-		"SlotAccessor"
+		"SlotAccessor",
+		"timefreeze.BlockEntityRenderDispatcherMixin",
+		"timefreeze.ChunkSectionsToRenderMixin",
+		"timefreeze.ClientLevelMixin",
+		"timefreeze.LevelRendererMixin",
+		"timefreeze.MouseHandlerMixin",
+		"timefreeze.ParticleAccessor",
+		"timefreeze.ParticleEngineAccessor",
+		"timefreeze.ParticleEngineMixin",
+		"timefreeze.ParticleGroupMixin",
+		"timefreeze.QuadParticleGroupMixin",
+		"timefreeze.SoundEngineMixin",
+		"timefreeze.WeatherEffectRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

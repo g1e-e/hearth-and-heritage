@@ -14,6 +14,7 @@ import dev.g1ee.hearthandheritage.ability.input.InputMatcher;
 import dev.g1ee.hearthandheritage.ability.input.InputTrigger;
 import dev.g1ee.hearthandheritage.client.ClientNet;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
+import dev.g1ee.hearthandheritage.client.timefreeze.ClientFreeze;
 import dev.g1ee.hearthandheritage.network.AbilityButtonPayload;
 import dev.g1ee.hearthandheritage.network.AbilityStatePayload;
 import dev.g1ee.hearthandheritage.network.AwakeningInputPayload;
@@ -85,6 +86,9 @@ public final class ClientAbilities {
 				delta += 9;
 			}
 			if (delta != 0) {
+				if (ClientFreeze.scroll(-Integer.signum(delta))) {
+					return false; // the wheel moves the World Heart's destination cube instead
+				}
 				LocalPlayer player = Minecraft.getInstance().player;
 				int slots = player == null ? 0 : barSlots(current, player);
 				if (slots > 0) {
@@ -260,6 +264,7 @@ public final class ClientAbilities {
 			return false;
 		}
 		CAPTURED.put(button, new Held(selected, match.get(), clientTicks));
+		ClientFreeze.beforePress();
 		// The slot shows its longest cooldown; a binding with its own may be ready anyway, so the server decides.
 		if (match.get().cooldown().isPresent() || skillCooldown(selected) == 0) {
 			ClientNet.send(new AwakeningInputPayload(selected, button, true, keys));

@@ -7,7 +7,16 @@
 		"InventoryMenuMixin",
 		"LightningBoltMixin",
 		"PlayerListMixin",
-		"PlayerMixin"
+		"PlayerMixin",
+		"timefreeze.BlockStateBaseMixin",
+		"timefreeze.EntityMixin",
+		"timefreeze.FlowingFluidMixin",
+		"timefreeze.FluidStateMixin",
+		"timefreeze.LevelMixin",
+		"timefreeze.LevelTicksAccessor",
+		"timefreeze.ServerGamePacketListenerImplMixin",
+		"timefreeze.ServerLevelMixin",
+		"timefreeze.TickRateManagerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
