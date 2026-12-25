@@ -1,0 +1,9 @@
+{
+  "values": [
+    "minecraft:bedrock",
+    "minecraft:end_portal",
+    "minecraft:end_gateway",
+    "minecraft:nether_portal",
+    "minecraft:moving_piston"
+  ]
+}

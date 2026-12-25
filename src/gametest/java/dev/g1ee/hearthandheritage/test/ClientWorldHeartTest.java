@@ -113,7 +113,7 @@ public final class ClientWorldHeartTest implements FabricClientGameTest {
 			context.waitTicks(20);
 			context.takeScreenshot("world_heart_in_hand");
 
-			// Equipped and awakened: no abilities yet, so clicks must simply stay vanilla.
+			// Equipped and awakened: a short click selects nothing. What holding does is in ClientTimeGrabTest.
 			server.runOnServer(s -> {
 				ServerPlayer player = s.getPlayerList().getPlayers().getFirst();
 				player.getInventory().clearContent();

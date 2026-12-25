@@ -41,7 +41,23 @@ eventually, its own ability on the ability key.
 
 - **World Heart.** The most powerful one. Place a dragon egg on top of an active beacon, which turns the
   beam black, then have any lightning strike within 5 blocks of the egg. The egg becomes the World
-  Heart; the beacon stays. It can be equipped, but has no abilities yet.
+  Heart; the beacon stays. While it is awakened and its slot is selected:
+  - Hold right click: a cube appears right in front of you, follows where you look and grows, from 3 up to 48
+    blocks wide. Time stands still inside: blocks, mobs, machines, animations, particles, sounds.
+  - Let go: the cube stays there, frozen. A pale copy of it follows your view, and the scroll wheel pushes it
+    away (up to 128 blocks) or pulls it closer. The copy only shows where things will end up.
+  - Left click: everything in the two places trades places, both cubes go away and time goes on.
+  - Letting go of right click within 5 ticks cancels. So does left clicking right away, since the copy starts on
+    top of the cube. Holding right click again replaces the cube. A cube stays when you select something else.
+  - Arrows, fireballs and other shots hang in the air inside, also ones that fly in from outside. They move along and
+    fly on afterwards.
+  - Everything keeps its contents and data. Only bedrock and the inside of portals never move; the block tag
+    `hearth_and_heritage:world_heart_immovable` lists them.
+  - It also freezes [Create Fly](https://modrinth.com/mod/create-fly)'s contraptions and trains and Sable's physics
+    structures. One that is wholly inside (with its bearing, or its track) moves as it is and runs on over there. A
+    physics structure that is only partly inside is cut: the piece in the cube arrives as a physics structure of its
+    own. From a contraption or train, the swap takes just the blocks in the cube, turned to the closest right angle.
+    A train's wheels come last. Both mods are optional.
 
 ## Config
 
@@ -97,6 +113,11 @@ New conditions are added once in `InputConditions` and reused by every skill. Se
 ```
 
 CI runs all of them on every push and keeps the client screenshots as a build artifact.
+
+`./gradlew runClientGameTest -PwithCreate` adds Create Fly and the tests for its contraptions and trains.
+`-PsableJar=<path to a Sable jar>` does the same for Sable. CI does not run that one: there is no official Sable for this
+Minecraft version, so it was tested with an unofficial port. Only `compat/` and the `mixin/create/` and `mixin/sable/`
+packages refer to these mods.
 
 ## License
 

@@ -39,6 +39,9 @@ public final class AbilityServer {
 	private static final AttachmentType<AbilityState> STATE = AttachmentRegistry.create(HearthAndHeritage.id("ability_state"),
 			builder -> builder.persistent(AbilityState.CODEC).initializer(AbilityState::new).copyOnDeath());
 
+	/** How often a held channel counts as another use. */
+	private static final int CHANNEL_USE_TICKS = 20;
+
 	private AbilityServer() {
 	}
 
@@ -83,6 +86,12 @@ public final class AbilityServer {
 	public static int selectedSlot(ServerPlayer player) {
 		AbilityState state = player.getAttached(STATE);
 		return state == null ? 0 : state.selected;
+	}
+
+	/** The skill in the selected slot while awakened, or null. */
+	public static @Nullable AwakeningSkill selectedSkill(ServerPlayer player) {
+		AbilityState state = player.getAttached(STATE);
+		return state == null ? null : skillIn(player, state, state.selected);
 	}
 
 	/** Ticks until the ability or skill with this id can be used again. */
@@ -252,13 +261,22 @@ public final class AbilityServer {
 				state.held = held;
 				fire(state, skill, binding, new SkillUse(player, 0, 0));
 			}
+			case InputTrigger.Channel channel -> {
+				if (!channel.action().start(player)) {
+					return;
+				}
+				AbilityState.HeldInput held = new AbilityState.HeldInput(slot, skill, binding, now);
+				held.fired = 1;
+				state.held = held;
+				fire(state, skill, binding, new SkillUse(player, 0, 0));
+			}
 			case InputTrigger.Charge charge -> state.held = new AbilityState.HeldInput(slot, skill, binding, now);
 		}
 		sync(player);
 	}
 
 	/**
-	 * Ends a held hold or charge. A charge fires here when {@code release} is true (the button was let
+	 * Ends a held hold, channel or charge. A charge fires here when {@code release} is true (the button was let
 	 * go) and it charged long enough; when the hold is cut short for any other reason it just stops.
 	 */
 	private static void finishHeld(ServerPlayer player, AbilityState state, boolean release) {
@@ -270,6 +288,9 @@ public final class AbilityServer {
 		long now = now(player);
 		int heldTicks = (int) Math.min(Integer.MAX_VALUE, now - held.pressedAt);
 		boolean fired = held.fired > 0;
+		if (held.binding.trigger() instanceof InputTrigger.Channel channel) {
+			channel.action().end(player, release);
+		}
 		if (release && held.binding.trigger() instanceof InputTrigger.Charge charge && heldTicks >= charge.minTicks() && canAct(player)
 				&& skillIn(player, state, held.slot) == held.skill) {
 			fire(state, held.skill, held.binding, new SkillUse(player, Math.min(heldTicks, charge.maxTicks()), charge.maxTicks()));
@@ -349,6 +370,18 @@ public final class AbilityServer {
 		if (!canAct(player) || skillIn(player, state, held.slot) != held.skill) {
 			finishHeld(player, state, false); // cannot act, or the skill left its slot
 			return true;
+		}
+		if (held.binding.trigger() instanceof InputTrigger.Channel channel) {
+			int ticks = (int) (now - held.pressedAt);
+			if (!channel.action().tick(player, ticks)) {
+				finishHeld(player, state, false);
+				return true;
+			}
+			if (ticks >= held.fired * CHANNEL_USE_TICKS) {
+				held.fired++; // keeps counting as use for as long as it is held
+				fire(state, held.skill, held.binding, new SkillUse(player, ticks, 0));
+			}
+			return false;
 		}
 		if (!(held.binding.trigger() instanceof InputTrigger.Hold hold)) {
 			return false;

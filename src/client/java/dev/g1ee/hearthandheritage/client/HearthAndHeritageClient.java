@@ -3,6 +3,10 @@ package dev.g1ee.hearthandheritage.client;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritage;
 import dev.g1ee.hearthandheritage.client.kindling.ClientKindling;
+import dev.g1ee.hearthandheritage.client.compat.SableClientSupport;
+import dev.g1ee.hearthandheritage.client.timefreeze.ClientFreeze;
+import dev.g1ee.hearthandheritage.compat.Compat;
+import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
 import net.fabricmc.api.ClientModInitializer;
 
 public class HearthAndHeritageClient implements ClientModInitializer {
@@ -11,5 +15,9 @@ public class HearthAndHeritageClient implements ClientModInitializer {
 		ClientHeritage.init();
 		ClientAbilities.init();
 		ClientKindling.init();
+		ClientFreeze.init();
+		if (Compat.SABLE) {
+			TimeFreeze.SUPPORT.add(new SableClientSupport());
+		}
 	}
 }

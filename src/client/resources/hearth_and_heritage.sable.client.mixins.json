@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "dev.g1ee.hearthandheritage.client.mixin.sable",
+	"plugin": "dev.g1ee.hearthandheritage.compat.CompatMixins",
+	"compatibilityLevel": "JAVA_25",
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
