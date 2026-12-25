@@ -18,10 +18,6 @@ public sealed interface InputTrigger {
 		}
 	}
 
-	/** Runs a {@link HeldAction} from press to release, with the scroll wheel going to it meanwhile. */
-	record Channel(HeldAction action) implements InputTrigger {
-	}
-
 	/**
 	 * Charges while held and fires on release, with the time held capped at {@code maxTicks}.
 	 * A release before {@code minTicks} fires nothing.

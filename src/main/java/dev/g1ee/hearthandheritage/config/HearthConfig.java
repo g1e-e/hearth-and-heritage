@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
-import dev.g1ee.hearthandheritage.worldheart.GrabSettings;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -32,8 +31,6 @@ public final class HearthConfig {
 	private static final double DEFAULT_ATTUNEMENT_HOURS = 25.0;
 	private static volatile double attunementHours = DEFAULT_ATTUNEMENT_HOURS;
 
-	private static volatile GrabSettings grab = new GrabSettings();
-
 	private HearthConfig() {
 	}
 
@@ -43,7 +40,6 @@ public final class HearthConfig {
 		List<String> artificeOwners = new ArrayList<>(List.of(DEFAULT_ARTIFICE_OWNER));
 		/** Hours of real use a Kindling needs to attune to an artifact (before the artifact's own factor). */
 		double attunementHours = DEFAULT_ATTUNEMENT_HOURS;
-		GrabSettings worldHeartGrab = new GrabSettings();
 	}
 
 	public static Path path() {
@@ -63,7 +59,7 @@ public final class HearthConfig {
 					if (read != null) {
 						data = read;
 						// A file from an older version: add the settings it is missing so they can be found.
-						write = !json.getAsJsonObject().has("attunementHours") || !json.getAsJsonObject().has("worldHeartGrab");
+						write = !json.getAsJsonObject().has("attunementHours");
 					}
 				}
 			} else {
@@ -80,22 +76,12 @@ public final class HearthConfig {
 			return;
 		}
 		artificeOwners = parseOwners(data.artificeOwners);
-		grab = checked(data.worldHeartGrab);
 		if (data.attunementHours > 0.0) {
 			attunementHours = data.attunementHours;
 		} else {
 			HearthAndHeritage.LOGGER.warn("Ignoring attunementHours {} in {}: it must be above 0", data.attunementHours, path);
 			attunementHours = DEFAULT_ATTUNEMENT_HOURS;
 		}
-	}
-
-	private static GrabSettings checked(GrabSettings settings) {
-		String problem = settings == null ? "it is empty" : settings.problem();
-		if (problem == null) {
-			return settings;
-		}
-		HearthAndHeritage.LOGGER.warn("Ignoring worldHeartGrab in {}: {}", path(), problem);
-		return new GrabSettings();
 	}
 
 	private static Set<UUID> parseOwners(List<String> values) {
@@ -119,10 +105,6 @@ public final class HearthConfig {
 
 	public static double attunementHours() {
 		return attunementHours;
-	}
-
-	public static GrabSettings grab() {
-		return grab;
 	}
 
 	/** Replaces the owner list in memory only (for GameTests). */

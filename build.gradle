@@ -12,18 +12,6 @@ base {
 
 repositories {
 	// Loom adds the repositories for Minecraft, Fabric Loader and Fabric API.
-	exclusiveContent {
-		forRepository {
-			maven { url = 'https://api.modrinth.com/maven' }
-		}
-		filter { includeGroup 'maven.modrinth' }
-	}
-	exclusiveContent {
-		forRepository {
-			maven { url = 'https://maven.ryanhcode.dev/releases' }
-		}
-		filter { includeGroup 'dev.ryanhcode.sable-companion' }
-	}
 }
 
 loom {
@@ -52,24 +40,6 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-
-	// Optional: the mod runs without them. Only dev.g1ee.hearthandheritage.compat and mixin.create use them.
-	compileOnly "maven.modrinth:create-fly:${project.create_fly_version}"
-	compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${project.sable_companion_version}") {
-		transitive = false
-	}
-	gametestCompileOnly "maven.modrinth:create-fly:${project.create_fly_version}"
-	// ./gradlew runClientGameTest -PwithCreate also tests the grab on contraptions and trains.
-	if (project.hasProperty('withCreate')) {
-		gametestRuntimeOnly "maven.modrinth:create-fly:${project.create_fly_version}"
-	}
-	gametestCompileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${project.sable_companion_version}") {
-		transitive = false
-	}
-	// -PsableJar=/path/to/sable.jar tests it on physics structures. No Sable for this Minecraft version is published.
-	if (project.hasProperty('sableJar')) {
-		gametestRuntimeOnly files(project.property('sableJar'))
-	}
 }
 
 processResources {
