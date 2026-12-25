@@ -148,6 +148,11 @@ final class Clay {
 	private final int deep;
 	/** From the middle outward. */
 	private final List<Piece> pieces = new ArrayList<>();
+	/** The same for each of them, close together because every change goes through all: how far out, and how deep about. */
+	private final double[] acrosses;
+	private final double[] depths;
+	private final int[] layers;
+	private final long[] columns;
 	private final List<Gap> gaps = new ArrayList<>();
 	private final Long2ObjectOpenHashMap<Piece> homes = new Long2ObjectOpenHashMap<>();
 	/** The blocks that there is only one of. */
@@ -187,6 +192,17 @@ final class Clay {
 		dig(surface);
 		rise(surface);
 		pieces.sort(Comparator.comparingDouble(piece -> piece.across));
+		int count = pieces.size();
+		acrosses = new double[count];
+		depths = new double[count];
+		layers = new int[count];
+		columns = new long[count];
+		for (int i = 0; i < count; i++) {
+			acrosses[i] = pieces.get(i).across;
+			layers[i] = pieces.get(i).depth;
+			columns[i] = column(BlockPos.of(pieces.get(i).home));
+			depths[i] = pieces.get(i).depth - 0.5 + 0.35 * pieces.get(i).noise;
+		}
 		findRiders(surface);
 	}
 
@@ -587,9 +603,8 @@ final class Clay {
 		double[] sinks = new double[count];
 		int low = 0;
 		for (int i = 0; i < count; i++) {
-			Piece piece = pieces.get(i);
-			double dip = dip(piece, inner, width);
-			sinks[i] = dip < 0.02 ? Double.MAX_VALUE : (piece.depth - 0.5 + 0.35 * piece.noise) / dip;
+			double dip = dip(acrosses[i], inner, width);
+			sinks[i] = dip < 0.02 ? Double.MAX_VALUE : depths[i] / dip;
 			low += dip < 0.02 ? 0 : 1;
 		}
 		if (raisedPlaces.size() > low) {
@@ -598,30 +613,34 @@ final class Clay {
 			raisedPlaces.subList(low, raisedPlaces.size()).clear();
 		}
 		int sunk = raisedPlaces.size();
-		double[] order = sinks.clone();
-		Arrays.sort(order);
-		double level = sunk == 0 ? 0.0 : order[sunk - 1];
+		double level = sunk == 0 ? 0.0 : smallest(sinks, sunk);
 		Long2ObjectOpenHashMap<Piece> next = new Long2ObjectOpenHashMap<>(count + sunk);
 		List<Place> places = new ArrayList<>(raisedPlaces);
 		int down = 0;
 		for (int i = 0; i < count; i++) {
-			Piece piece = pieces.get(i);
 			if (down < sunk && sinks[i] <= level) {
 				down++;
-				next.put(piece.home, NOTHING);
+				next.put(pieces.get(i).home, NOTHING);
 				continue;
 			}
+			double under = layers[i] - 0.5;
 			double depth;
-			if (piece.across <= inner) {
-				double mound = mounds.computeIfAbsent(column(BlockPos.of(piece.home)), column -> mound(BlockPos.of(piece.home), outline));
-				depth = drawnOut(mound + piece.depth - 0.5, mound);
+			if (acrosses[i] <= inner) {
+				double mound = mounds.computeIfAbsent(columns[i], column -> mound(BlockPos.of(column), outline));
+				depth = drawnOut(mound + under, mound);
 			} else {
 				// What is left of it is drawn thinner.
-				double gone = Math.min(deep - 1.0, level * dip(piece, inner, width));
-				depth = Math.max(0.0, deep * (piece.depth - 0.5 - gone) / (deep - gone));
+				double gone = Math.min(deep - 1.0, level * dip(acrosses[i], inner, width));
+				depth = Math.max(0.0, deep * (under - gone) / (deep - gone));
 			}
-			if (Mth.floor(depth) == piece.depth - 1 && piece.depth > 1 && !piece.single) {
+			boolean same = Mth.floor(depth) == layers[i] - 1;
+			if (same && layers[i] > 1 && !pieces.get(i).single) {
 				continue; // as it was
+			}
+			Piece piece = pieces.get(i);
+			if (same) {
+				places.add(new Place(piece.home, piece, 0.5 - piece.depth, depth));
+				continue;
 			}
 			BlockPos home = BlockPos.of(piece.home);
 			Piece shown = find(home, out(home) + piece.depth - 1 - Mth.floor(depth));
@@ -635,8 +654,34 @@ final class Clay {
 		raised = sunk;
 	}
 
-	private static double dip(Piece piece, double inner, double width) {
-		double x = (piece.across - inner) / (width - inner);
+	/** The value that this many are not above. */
+	private static double smallest(double[] values, int wanted) {
+		int[] buckets = new int[1024];
+		for (double value : values) {
+			buckets[bucket(value)]++;
+		}
+		int bucket = 0;
+		int before = 0;
+		while (before + buckets[bucket] < wanted) {
+			before += buckets[bucket++];
+		}
+		double[] close = new double[buckets[bucket]];
+		int count = 0;
+		for (double value : values) {
+			if (bucket(value) == bucket) {
+				close[count++] = value;
+			}
+		}
+		Arrays.sort(close);
+		return close[wanted - before - 1];
+	}
+
+	private static int bucket(double value) {
+		return (int) Mth.clamp(value * 32.0, 0.0, 1023.0);
+	}
+
+	private static double dip(double across, double inner, double width) {
+		double x = (across - inner) / (width - inner);
 		return x <= 0.0 ? 0.0 : Mth.square(Math.sin(Math.PI * x));
 	}
 
