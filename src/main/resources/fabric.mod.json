@@ -23,13 +23,8 @@
 	},
 	"mixins": [
 		"hearth_and_heritage.mixins.json",
-		"hearth_and_heritage.create.mixins.json",
 		{
 			"config": "hearth_and_heritage.client.mixins.json",
-			"environment": "client"
-		},
-		{
-			"config": "hearth_and_heritage.create.client.mixins.json",
 			"environment": "client"
 		}
 	],
@@ -38,9 +33,5 @@
 		"minecraft": "~26.1.2",
 		"java": ">=25",
 		"fabric-api": "*"
-	},
-	"suggests": {
-		"create": "*",
-		"sable": "*"
 	}
 }

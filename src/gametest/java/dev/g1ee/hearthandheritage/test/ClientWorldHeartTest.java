@@ -113,7 +113,7 @@ public final class ClientWorldHeartTest implements FabricClientGameTest {
 			context.waitTicks(20);
 			context.takeScreenshot("world_heart_in_hand");
 
-			// Equipped and awakened, clicking at nothing. ClientGrabTest covers its power.
+			// Equipped and awakened: no abilities yet, so clicks must simply stay vanilla.
 			server.runOnServer(s -> {
 				ServerPlayer player = s.getPlayerList().getPlayers().getFirst();
 				player.getInventory().clearContent();

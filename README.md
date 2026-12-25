@@ -41,31 +41,7 @@ eventually, its own ability on the ability key.
 
 - **World Heart.** The most powerful one. Place a dragon egg on top of an active beacon, which turns the
   beam black, then have any lightning strike within 5 blocks of the egg. The egg becomes the World
-  Heart; the beacon stays.
-  - **Grab** (hold left click). Puts a center of gravity on the ground you look at, up to 64 blocks away, which
-    then follows your aim. Wherever it goes, it drags the blocks around it to itself, and what gathers along its
-    path is the new terrain. It also moves outward by itself, exponentially faster: under a block in the first second, about 3 after two, 20 after three, and 128 blocks from you,
-    where it stops, after four. Let go to leave the terrain as it is.
-  - Scroll while holding to change how far it pulls, from 2 to 32 blocks. It starts at 8.
-  - Terrain moving faster than 10 blocks per second hurts and throws whatever it hits. Slower, it only pushes.
-  - Kept slow, it piles up a hill. Dragged along the ground it keeps finding more, and leaves a wall. Shot out
-    through the air it lives off what it gathered, and draws that out into a spike that ends in a point.
-  - You see the blocks fly from the ground to their new place, which trails up to about half a second behind.
-    Past 6000 in the air at once, further ones just appear.
-  - Every block comes from the ground it passes; none are created or lost. Terrain from earlier grabs stays where
-    it is, unless that terrain is what you grab.
-  - Everything moves except bedrock (and the inside of portals): builds, trees, chests and all. The block tag
-    `hearth_and_heritage:world_heart_immovable` lists what stays. The patch right under your own feet is left alone.
-  - Blocks keep their contents, data and state: chest and furnace items, sign text, a cauldron's water level.
-    Torches, signs, anvils and the like are put on the outside of the new terrain when you let go. Whatever finds
-    no place there drops as an item, and so do doors, beds and tall flowers.
-  - Sand, gravel and concrete powder are pressed into sandstone, andesite and concrete so they hold.
-  - With [Create Fly](https://modrinth.com/mod/create-fly) it also pulls blocks off moving contraptions and
-    trains, with what is in them. What it leaves behind keeps moving. Tanks and vaults come off whole. A train's
-    wheels come last, once nothing else is left of the train. Curved tracks drop as items, and a carriage halfway
-    through a portal is left alone.
-  - With Sable it also pulls blocks off physics structures. There is no official Sable for this Minecraft
-    version; this was tested with an unofficial port of Sable 2.0.6.
+  Heart; the beacon stays. It can be equipped, but has no abilities yet.
 
 ## Config
 
@@ -74,24 +50,9 @@ eventually, its own ability on the ability key.
 ```json
 {
   "artificeOwners": ["0aee8800-bc21-4eea-81f5-f188daf537ef"],
-  "attunementHours": 25.0,
-  "worldHeartGrab": {
-    "reach": 128.0,
-    "launchSeconds": 4.0,
-    "acceleration": 1.865,
-    "grabRange": 64.0,
-    "maxPullRadius": 32.0,
-    "safeSpeed": 10.0,
-    "damagePerSpeed": 0.25,
-    "maxDamage": 40.0,
-    "blocksPerTick": 1200
-  }
+  "attunementHours": 25.0
 }
 ```
-
-The grab moves out by `a * (e^(acceleration * t) - 1)` blocks in `t` seconds, reaching `reach` at
-`launchSeconds`. A higher `acceleration` means a slower start and a more sudden launch. It also stops where the
-simulation distance ends, so 128 blocks needs a simulation distance of at least 9 chunks.
 
 Reload it in game with `/hearth_and_heritage reload` (admin permission).
 
@@ -123,9 +84,6 @@ Artifacts.register(Artifact.of(id("some_artifact"), Items.SOME_ITEM, List.of(
         List.of(somePassive), 1.0));
 ```
 
-For something that runs from press to release, bind a `HeldAction` with `.channel(...)`; the scroll wheel goes to
-it while it is held. The World Heart's grab (`worldheart/GrabServer`) is one.
-
 New conditions are added once in `InputConditions` and reused by every skill. See
 `src/gametest/.../TestContent.java` for one working example of each ability kind.
 
@@ -139,9 +97,6 @@ New conditions are added once in `InputConditions` and reused by every skill. Se
 ```
 
 CI runs all of them on every push and keeps the client screenshots as a build artifact.
-
-`./gradlew runClientGameTest -PwithCreate` runs the client tests with Create Fly installed, and adds the ones for
-its contraptions and trains. `-PsableJar=<path to a Sable jar>` does the same for Sable, which CI does not run. Create Fly and Sable are optional: only `compat/` and the `mixin/create/` packages refer to them.
 
 ## License
 

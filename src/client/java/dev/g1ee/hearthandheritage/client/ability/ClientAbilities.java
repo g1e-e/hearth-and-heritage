@@ -17,7 +17,6 @@ import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
 import dev.g1ee.hearthandheritage.network.AbilityButtonPayload;
 import dev.g1ee.hearthandheritage.network.AbilityStatePayload;
 import dev.g1ee.hearthandheritage.network.AwakeningInputPayload;
-import dev.g1ee.hearthandheritage.network.AwakeningScrollPayload;
 import dev.g1ee.hearthandheritage.network.AwakeningSelectPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -85,9 +84,7 @@ public final class ClientAbilities {
 			} else if (delta < -4) {
 				delta += 9;
 			}
-			if (delta != 0 && isChannelling()) {
-				ClientNet.send(new AwakeningScrollPayload(delta < 0)); // scrolling up goes to a lower slot
-			} else if (delta != 0) {
+			if (delta != 0) {
 				LocalPlayer player = Minecraft.getInstance().player;
 				int slots = player == null ? 0 : barSlots(current, player);
 				if (slots > 0) {
@@ -210,10 +207,6 @@ public final class ClientAbilities {
 				select(first + i);
 			}
 		}
-	}
-
-	private static boolean isChannelling() {
-		return CAPTURED.values().stream().anyMatch(held -> held.binding().trigger() instanceof InputTrigger.Channel);
 	}
 
 	private static void select(int slot) {

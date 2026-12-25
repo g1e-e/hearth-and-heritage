@@ -6,8 +6,6 @@
 		"AbstractRecipeBookScreenAccessor",
 		"AbstractRecipeBookScreenMixin",
 		"BeaconRendererMixin",
-		"ClientLevelMixin",
-		"ClientPacketListenerMixin",
 		"CreativeModeInventoryScreenMixin",
 		"EffectsInInventoryMixin",
 		"ImageButtonAccessor",
