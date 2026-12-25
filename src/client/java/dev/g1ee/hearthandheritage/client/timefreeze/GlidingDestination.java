@@ -27,7 +27,7 @@ final class GlidingDestination {
 	private Vec3 measuredAt;
 	private double speed;
 	/** From where the player aims to where it is drawn. */
-	private Vec3 off = Vec3.ZERO;
+	private Vec3 off;
 	private BlockPos landing;
 
 	GlidingDestination(FreezeBox box, Vec3 eyes, Vec3 look, double distance, double now) {
@@ -35,6 +35,8 @@ final class GlidingDestination {
 		last = now;
 		aimedAt = measuredAt = TimeGrab.exactOffset(box, eyes, look, distance);
 		landing = TimeGrab.offset(box, eyes, look, distance);
+		// It starts out settled.
+		off = Vec3.atLowerCornerOf(landing).subtract(aimedAt);
 	}
 
 	private static double share(double passed, double time) {
