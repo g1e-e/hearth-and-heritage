@@ -13,12 +13,8 @@ import org.jspecify.annotations.Nullable;
 
 /** One block on its way from the ground to its new place. Positions are those of its lowest corner. */
 final class FlyingBlock {
-	private static final double SHORTEST = 4.0;
-	private static final double LONGEST = 12.0;
-	/** How fast a block breaks out of the ground, in blocks per tick. */
-	private static final Vec3 LIFT_OFF = new Vec3(0.0, 0.3, 0.0);
-	/** How far it tumbles on the way, in radians. */
-	private static final float TUMBLE = 0.7F;
+	/** Every block takes this long, so that blocks that move together stay together. */
+	private static final double DURATION = 3.0;
 	/** How much of the way to where it should be a lifted block goes in one tick. */
 	private static final double PULL = 0.2;
 	private static final double SPEED_UP = 0.3;
@@ -53,7 +49,7 @@ final class FlyingBlock {
 		this.state = state;
 		this.start = Vec3.atLowerCornerOf(from);
 		this.before = start;
-		this.startSpeed = LIFT_OFF;
+		this.startSpeed = Vec3.ZERO;
 		this.startTick = tick;
 		this.lastFollowed = tick;
 		// Every block tumbles its own way, the same each time it is drawn.
@@ -90,8 +86,7 @@ final class FlyingBlock {
 		this.to = to;
 		heldBackState = null;
 		heldBackData = null;
-		double distance = Vec3.atLowerCornerOf(to).distanceTo(start);
-		duration = Math.min(LONGEST, SHORTEST + distance * 0.5);
+		duration = DURATION;
 	}
 
 	/** It has no place yet and stays near the center of the grab. */
@@ -143,7 +138,10 @@ final class FlyingBlock {
 		// Inside the ground there is no light at all, so it only fades slowly.
 		sky = Math.max(0, sky - 1);
 		blockLight = Math.max(0, blockLight - 1);
-		light(level, BlockPos.containing(position(tick).add(0.5, 0.5, 0.5)));
+		// Sliding along the ground it is half inside of it, so the light is that of what it faces.
+		BlockPos at = BlockPos.containing(position(tick).add(0.5, 0.5, 0.5));
+		light(level, at.above());
+		light(level, at.relative(Direction.from3DDataValue(tick % 6)));
 	}
 
 	private void light(ClientLevel level, BlockPos at) {
@@ -180,6 +178,11 @@ final class FlyingBlock {
 		return position(tick).subtract(position(tick - 1.0));
 	}
 
+	/** Slightly bigger than a block, each by its own bit, so that blocks sliding over each other do not flicker. */
+	float scale() {
+		return 1.002F + 0.012F * (float) (side.y * 0.5 + 0.5);
+	}
+
 	Vector3f axis() {
 		return axis;
 	}
@@ -189,7 +192,7 @@ final class FlyingBlock {
 			return startAngle;
 		}
 		double t = progress(tick);
-		return (float) (startAngle * (1.0 - t) + TUMBLE * Math.sin(Math.PI * t) * Math.min(1.0, duration / LONGEST));
+		return (float) (startAngle * (1.0 - t));
 	}
 
 	void landed(int tick) {

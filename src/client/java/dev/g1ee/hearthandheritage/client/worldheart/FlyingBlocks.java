@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -32,7 +33,7 @@ import java.util.Set;
  */
 public final class FlyingBlocks {
 	/** More than this at once just appear in their new place. */
-	private static final int MAX_FLIGHTS = 6000;
+	private static final int MAX_FLIGHTS = 16000;
 	/** Blocks touching the player are there right away, or they would stand on nothing. */
 	private static final double PLAYER_ROOM = 0.5;
 	/** After landing a block is still drawn for a moment, until the world is drawn with it. */
@@ -113,7 +114,7 @@ public final class FlyingBlocks {
 		for (int i = 0; i < moving.size(); i++) {
 			GrabMovesPayload.Move move = payload.moves().get(i);
 			FlyingBlock block = moving.get(i);
-			LANDING.remove(move.to().asLong());
+			giveWay(LANDING.remove(move.to().asLong()));
 			if (block != null) {
 				block.flyTo(move.to(), now);
 				LANDING.put(move.to().asLong(), block);
@@ -151,6 +152,7 @@ public final class FlyingBlocks {
 		FlyingBlock block = LIFTED.remove(key);
 		if (block == null) {
 			block = LANDING.remove(from.asLong());
+			giveWay(block);
 		}
 		if (block != null) {
 			block.become(state);
@@ -175,6 +177,13 @@ public final class FlyingBlocks {
 		arrived.forEach(FlyingBlocks::land);
 		LANDING.values().forEach(block -> block.tick(level, ticks));
 		LIFTED.values().forEach(block -> block.tick(level, ticks));
+	}
+
+	/** The place it was going to gets its block now. If that is gone as well, the server says so next. */
+	private static void giveWay(@Nullable FlyingBlock block) {
+		if (block != null && block.to() != null && block.heldBackState() != null && level != null) {
+			level.setServerVerifiedBlockState(block.to(), block.heldBackState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		}
 	}
 
 	/** Lets the world have the block. It must not be in {@link #LANDING} any more. */
@@ -203,6 +212,17 @@ public final class FlyingBlocks {
 		if (state.isAir() || player != null && player.getBoundingBox().inflate(PLAYER_ROOM).intersects(new AABB(pos))) {
 			LANDING.remove(pos.asLong());
 			return false;
+		}
+		ClientLevel current = Minecraft.getInstance().level;
+		BlockState there = current.getBlockState(pos);
+		if (state.canOcclude() && there.canOcclude()) {
+			return false; // it slides over ground that is already there
+		}
+		if (!there.isAir() && there.getFluidState().isEmpty()) {
+			// What was here has left.
+			LANDING.remove(pos.asLong());
+			current.setServerVerifiedBlockState(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			LANDING.put(pos.asLong(), block);
 		}
 		block.become(state); // grass can turn to dirt on the way
 		block.holdBack(state);

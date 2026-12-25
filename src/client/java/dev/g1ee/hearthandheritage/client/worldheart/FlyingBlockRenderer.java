@@ -94,6 +94,7 @@ final class FlyingBlockRenderer {
 		if (block.landedAt() >= 0) {
 			pose.scale(LANDED_SCALE, LANDED_SCALE, LANDED_SCALE);
 		} else {
+			pose.scale(block.scale(), block.scale(), block.scale());
 			pose.mulPose(new Quaternionf().rotationAxis(block.angle(now), block.axis()));
 		}
 		pose.translate(-0.5F, -0.5F, -0.5F);

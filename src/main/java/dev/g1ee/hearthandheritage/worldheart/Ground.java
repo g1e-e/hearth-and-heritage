@@ -192,7 +192,7 @@ final class Ground {
 	}
 
 	/** The state it has once moved: only what tied it to its old place changes. */
-	private static BlockState moved(BlockState state) {
+	static BlockState moved(BlockState state) {
 		state = pressed(state);
 		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, false); // the water stays behind
@@ -330,7 +330,7 @@ final class Ground {
 		return isOpen(state) || isImmovable(state) || isLoose(level, state) ? null : remove(pos, state, age);
 	}
 
-	private @Nullable CompoundTag dataAt(BlockPos pos) {
+	@Nullable CompoundTag dataAt(BlockPos pos) {
 		BlockEntity entity = level.getBlockEntity(pos);
 		return entity == null ? null : entity.saveWithFullMetadata(level.registryAccess());
 	}
@@ -485,6 +485,15 @@ final class Ground {
 		}
 	}
 
+	/** Gives the block here its contents back. */
+	void load(BlockPos pos, CompoundTag data) {
+		BlockEntity entity = level.getBlockEntity(pos);
+		if (entity != null) {
+			load(entity, data);
+			entity.setChanged();
+		}
+	}
+
 	private void load(BlockEntity entity, CompoundTag data) {
 		try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(entity.problemPath(), HearthAndHeritage.LOGGER)) {
 			entity.loadWithComponents(TagValueInput.create(reporter, level.registryAccess(), data));
@@ -553,6 +562,10 @@ final class Ground {
 	/** Drops blocks that found no place at all. */
 	void drop(List<Taken> blocks, BlockPos at) {
 		blocks.forEach(block -> drop(new Loose(block.id(), block.state(), block.data(), at)));
+	}
+
+	void drop(int id, BlockState state, @Nullable CompoundTag data, BlockPos at) {
+		drop(new Loose(id, state, data, at));
 	}
 
 	/** Drops it as an item, which keeps its data too. */
