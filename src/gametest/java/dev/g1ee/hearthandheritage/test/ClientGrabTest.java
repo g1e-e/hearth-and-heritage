@@ -1,17 +1,20 @@
 package dev.g1ee.hearthandheritage.test;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.ability.input.InputButton;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.worldheart.FlyingBlocks;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
+import dev.g1ee.hearthandheritage.network.GrabCameraPayload;
 import dev.g1ee.hearthandheritage.worldheart.GrabServer;
 import dev.g1ee.hearthandheritage.worldheart.WorldHeart;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -42,11 +45,8 @@ public final class ClientGrabTest implements FabricClientGameTest {
 	private static final List<BlockPos> THINGS = List.of(new BlockPos(4, -60, 6), new BlockPos(5, -60, 6), new BlockPos(7, -59, 11),
 			new BlockPos(5, -60, 8), new BlockPos(4, -59, 12), new BlockPos(7, -57, 12), new BlockPos(-4, -60, 7));
 
-	/** On the way of the launch, far out of reach of where it starts. */
-	private static final BlockPos ON_THE_WAY = new BlockPos(0, -61, 26);
-
-	/** The most blocks one can fly in a tick, before the launch and during it. */
-	private static final double SLOW_FLIGHT = 4.0;
+	/** The most blocks one can fly in a tick: held near the player, and going far out. */
+	private static final double SLOW_FLIGHT = 6.0;
 	private static final double FAST_FLIGHT = 20.0;
 
 	/** @param blocks everything but bedrock and air */
@@ -63,8 +63,28 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		return server.getPlayerList().getPlayers().getFirst();
 	}
 
+	private static Vec3 center(TestServerContext server) {
+		return server.computeOnServer(s -> GrabServer.center(player(s)));
+	}
+
+	/** From where the player looks to the center. */
 	private static double distance(TestServerContext server) {
-		return server.computeOnServer(s -> GrabServer.distance(player(s)));
+		return server.computeOnServer(s -> GrabServer.center(player(s)).distanceTo(GrabServer.eye(player(s))));
+	}
+
+	private static int held(TestServerContext server) {
+		return server.computeOnServer(s -> GrabServer.heldBlocks(player(s)));
+	}
+
+	private static void hold(ClientGameTestContext context) {
+		context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitFor(client -> ClientAbilities.isCaptured(InputButton.ATTACK));
+		context.waitTicks(2);
+	}
+
+	private static void look(ClientGameTestContext context, float yaw, float pitch) {
+		context.getInput().lookAt(yaw, pitch);
+		context.waitTicks(3);
 	}
 
 	/** Everything the grabs below can reach. */
@@ -135,9 +155,13 @@ public final class ClientGrabTest implements FabricClientGameTest {
 
 	/** Follows every block in the air from tick to tick. */
 	private static final class Flights {
-		private Map<Object, Vec3> before = Map.of();
+		private Map<Object, Vec3> before;
 		/** Where the player could see a block one tick ago. */
 		private Set<BlockPos> solid = Set.of();
+
+		Flights(ClientGameTestContext context) {
+			before = context.computeOnClient(client -> FlyingBlocks.positionsForTest());
+		}
 
 		/** Waits a tick. No block may jump, or show up where there was none. */
 		void tick(ClientGameTestContext context, double furthest) {
@@ -179,9 +203,11 @@ public final class ClientGrabTest implements FabricClientGameTest {
 			client.options.simulationDistance().set(10);
 			return old;
 		});
+		double maxRadius = HearthConfig.grab().maxPullRadius;
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			run(context, world);
 		} finally {
+			HearthConfig.grab().maxPullRadius = maxRadius;
 			context.runOnClient(client -> {
 				client.options.renderDistance().set(distances[0]);
 				client.options.simulationDistance().set(distances[1]);
@@ -203,8 +229,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		server.runCommand("setblock 4 -59 12 oak_wall_sign[facing=west]{front_text:{messages:[\"hearth\",\"\",\"\",\"\"]}}");
 		server.runCommand("setblock 7 -57 12 torch");
 		server.runCommand("setblock -4 -60 7 anvil");
-		server.runCommand("setblock 0 -61 26 gold_block");
-		// Right beside where the ground is grabbed, and far out where it launches.
+		// Right beside where the ground is grabbed, and far out where it goes.
 		server.runCommand("summon cow 1.5 -60 8.5 {NoAI:1b}");
 		server.runCommand("summon iron_golem 0.5 -59 60.5 {NoAI:1b,NoGravity:1b}");
 		server.runOnServer(s -> {
@@ -232,90 +257,175 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		context.getInput().lookAt(0.0F, 12.0F);
 		context.waitTicks(3);
 
-		// Hold, and lift the aim off the ground to just above the horizon.
-		context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-		context.waitFor(client -> ClientAbilities.isCaptured(dev.g1ee.hearthandheritage.ability.input.InputButton.ATTACK));
-		context.waitTick();
-		double start = distance(server);
-		check(start > 5.0 && start < 12.0, "grabbed at " + start);
-		Flights flights = new Flights();
-		for (int i = 1; i <= 19; i++) {
-			context.getInput().lookAt(0.0F, 12.0F - i * 0.7F);
+		// It gathers what is around the spot, up to as much as it can hold, and then stays as it is.
+		int most = HearthConfig.grab().maxBlocks(8.0);
+		hold(context);
+		check(distance(server) > 4.0 && distance(server) < 12.0, "grabbed at " + distance(server));
+		Flights flights = new Flights(context);
+		for (int i = 0; i < 40; i++) {
 			flights.tick(context, SLOW_FLIGHT);
 		}
-		check(context.computeOnClient(client -> FlyingBlocks.count()) > 0, "no blocks are seen moving");
-		double[] out = new double[5];
-		out[1] = distance(server) - start;
-		check(health(server, EntityType.COW) == cow, "slowly moving terrain hurt a cow");
-		for (int second = 2; second <= 4; second++) {
-			for (int i = 0; i < 20; i++) {
-				flights.tick(context, second == 2 ? SLOW_FLIGHT : FAST_FLIGHT);
-			}
-			out[second] = distance(server) - start;
-		}
-		context.waitTicks(10);
-		HearthAndHeritage.LOGGER.info("Grab moved out: {} {} {} {}", out[1], out[2], out[3], out[4]);
-		check(out[1] > 0.0 && out[1] < 1.0, "moved out " + out[1] + " in the first second");
-		check(out[2] > 2.0 && out[2] < 4.0, "moved out " + out[2] + " in two seconds");
-		check(out[3] > 14.0 && out[3] < 27.0, "moved out " + out[3] + " in three seconds");
-		double reach = HearthConfig.grab().reach;
-		check(Math.abs(distance(server) - reach) < 0.01, "stopped at " + distance(server) + " instead of " + reach);
-		check(health(server, EntityType.IRON_GOLEM) < golem, "the launch did not hurt what was in its way");
+		// The ground is only three blocks thick here, so it can run out of it before it is full.
+		check(held(server) > most * 0.9 && held(server) <= most, "holds " + held(server) + " of " + most);
+		check(health(server, EntityType.COW) == cow, "gathering hurt a cow");
+		context.waitTicks(20);
+		context.takeScreenshot("grab_held");
+		Count still = count(server);
+		Vec3 rest = center(server);
+		context.waitTicks(40);
+		check(count(server).equals(still) && center(server).distanceTo(rest) < 0.01,
+				"it kept digging although nothing moved: from " + rest + " to " + center(server) + ", " + still + " to " + count(server));
 
-		// The wheel changes the size instead of the slot. Then let go: nothing moves any more.
+		// With nothing to look at it moves away at a steady speed, up to its range.
+		flights = new Flights(context);
+		context.getInput().lookAt(0.0F, -1.0F);
+		for (int i = 0; i < 3; i++) {
+			flights.tick(context, FAST_FLIGHT);
+		}
+		double[] out = new double[5];
+		for (int i = 0; i < out.length; i++) {
+			out[i] = distance(server);
+			for (int j = 0; j < 10; j++) {
+				flights.tick(context, FAST_FLIGHT);
+			}
+		}
+		HearthAndHeritage.LOGGER.info("Grab moved out: {}", out);
+		double half = HearthConfig.grab().pushSpeed / 2.0;
+		for (int i = 1; i < out.length; i++) {
+			check(Math.abs(out[i] - out[i - 1] - half) < 0.1, "went from " + out[i - 1] + " to " + out[i] + " in half a second");
+		}
+		context.waitTicks(60);
+		double range = HearthConfig.grab().maxRange;
+		check(Math.abs(distance(server) - range) < 0.01, "stopped at " + distance(server) + " instead of " + range);
+		check(health(server, EntityType.IRON_GOLEM) < golem, "it did not hurt what was in its way");
+
+		// Up in the air: everything it holds is around it, and nothing trails behind.
+		look(context, 0.0F, -30.0F);
+		context.waitTicks(30);
+		check(held(server) == most, "holds " + held(server) + " instead of " + most + " far out");
+		Vec3 high = center(server);
+		int[] around = server.computeOnServer(s -> {
+			int near = 0;
+			int far = 0;
+			for (BlockPos pos : BlockPos.betweenClosed(-40, -50, -20, 40, 10, 100)) {
+				if (!s.overworld().getBlockState(pos).isAir()) {
+					if (pos.distToCenterSqr(high) < 49.0) {
+						near++;
+					} else {
+						far++;
+					}
+				}
+			}
+			return new int[]{near, far};
+		});
+		check(around[0] == most && around[1] == 0, around[0] + " blocks around the center and " + around[1] + " elsewhere in the air");
+		context.takeScreenshot("grab_far_out");
+
+		// Crouching brings it closer at a steady speed, even while looking at the ground.
+		context.getInput().holdKey(options -> options.keyShift);
+		look(context, 0.0F, 10.0F);
+		context.waitTicks(10);
+		double from = distance(server);
+		context.waitTicks(20);
+		check(Math.abs(from - distance(server) - HearthConfig.grab().pullSpeed) < 0.1, "came from " + from + " to " + distance(server) + " in a second");
+		context.waitTicks(80);
+		check(distance(server) > 7.0 && distance(server) < 9.0, "came as close as " + distance(server));
+		context.takeScreenshot("grab_close");
+		context.getInput().releaseKey(options -> options.keyShift);
+
+		// Along the ground it keeps picking up blocks and loses the oldest.
+		flights = new Flights(context);
+		for (int i = 0; i <= 60; i++) {
+			context.getInput().lookAt(-30.0F + i, 5.0F);
+			flights.tick(context, FAST_FLIGHT);
+		}
+		check(held(server) == most, "holds " + held(server) + " instead of " + most + " after a sweep");
+		double height = server.computeOnServer(s -> {
+			int highest = -64;
+			for (BlockPos pos : BlockPos.betweenClosed(-60, -61, -20, 60, 0, 100)) {
+				if (pos.distToCenterSqr(GrabServer.center(player(s))) > 64.0 && !s.overworld().getBlockState(pos).isAir()) {
+					highest = Math.max(highest, pos.getY());
+				}
+			}
+			return (double) highest;
+		});
+		HearthAndHeritage.LOGGER.info("Dropped blocks reach up to {}", height);
+		check(height < -50.0, "dropped blocks are stacked up to " + height);
+
+		// The wheel changes the size instead of the slot, and with less room blocks fall off.
+		context.getInput().scroll(-1);
+		context.waitTicks(30);
+		check(held(server) == HearthConfig.grab().maxBlocks(5.0), "holds " + held(server) + " with a smaller radius");
 		context.getInput().scroll(1);
 		context.waitTicks(3);
-		context.takeScreenshot("grab_spike");
+		context.takeScreenshot("grab_swept");
 		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitTicks(50);
-		check(distance(server) < 0.0, "letting go did not end the grab");
+		check(center(server) == null, "letting go did not end the grab");
 		Count after = count(server);
 		HearthAndHeritage.LOGGER.info("Grab blocks: {} then {}", before, after);
-		check(after.raised() > 300, "only " + after.raised() + " blocks raised");
 		check(after.blocks() == before.blocks(), "ground went from " + before.blocks() + " to " + after.blocks() + " blocks");
 		check(after.bedrock() == before.bedrock(), "bedrock moved");
+		int moved = 0;
 		for (BlockPos pos : THINGS) {
-			boolean moved = server.computeOnServer(s -> s.overworld().getBlockState(pos) != things.get(pos)); // terrain may stand there now
-			check(moved, "still at " + pos.toShortString() + ": " + things.get(pos));
+			moved += server.computeOnServer(s -> s.overworld().getBlockState(pos) != things.get(pos)) ? 1 : 0;
 		}
-		check(server.computeOnServer(s -> !s.overworld().getBlockState(ON_THE_WAY).is(Blocks.GOLD_BLOCK)), "did not drag in what it passed");
-		check(server.computeOnServer(s -> BlockPos.betweenClosedStream(-20, -64, 0, 20, 0, 140).anyMatch(pos -> s.overworld().getBlockState(pos).is(Blocks.GOLD_BLOCK))),
-				"lost what it dragged in on the way");
-		check(server.computeOnServer(s -> BlockPos.betweenClosedStream(-6, -62, 120, 6, -40, 135).anyMatch(pos -> pos.getY() > -61 && !s.overworld().getBlockState(pos).isAir())),
-				"the spike does not reach all the way out");
+		check(moved > 0, "nothing of what stood there moved");
 		checkSaved(server);
 		checkSeen(context, server);
-		context.getInput().lookAt(-35.0F, 15.0F);
+		look(context, -35.0F, 15.0F);
 		context.waitTicks(20);
 		context.takeScreenshot("grab_house_after");
 		check(count(server).equals(after), "terrain kept moving after letting go");
 
-		// Another pull right beside the first adds to it and digs none of it up.
-		context.getInput().lookAt(-12.0F, 12.0F);
-		context.waitTicks(3);
-		context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-		context.waitTicks(4);
-		check(distance(server) > 0.0, "the second grab did not start");
-		for (int i = 1; i <= 20; i++) {
-			context.getInput().lookAt(-12.0F, 12.0F - i * 2.0F);
-			context.waitTick();
-		}
-		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-		context.waitTicks(50);
-		Count second = count(server);
-		check(second.blocks() == before.blocks(), "the second grab changed the amount of ground");
-		checkSeen(context, server);
-		check(second.raised() > after.raised() + 20, "raised went from " + after.raised() + " to " + second.raised());
+		aim(context, server);
+	}
 
-		// Bedrock is the one thing that cannot be grabbed.
-		checkSaved(server);
-		server.runCommand("fill -40 -60 -8 -20 -50 -8 bedrock");
-		context.getInput().lookAt(105.0F, 0.0F);
-		context.waitTicks(5);
-		context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-		context.waitTicks(3);
-		check(distance(server) < 0.0, "grabbed bedrock");
+	/** Where the ray comes from and what it goes through, with a bedrock wall to look at. */
+	private static void aim(ClientGameTestContext context, TestServerContext server) {
+		server.runCommand("fill -30 -60 -50 30 -40 -50 bedrock");
+		server.runCommand("tp @a 0.5 -60 -20.5 180 0");
+		server.runCommand("fill -5 -60 -25 5 -60 -25 bedrock");
+		server.runCommand("fill -5 -59 -25 5 -59 -25 smooth_stone_slab");
+		server.runCommand("setblock 0 -59 -23 oak_trapdoor[open=true,facing=east]");
+		server.runOnServer(s -> HearthConfig.grab().maxPullRadius = 2.0);
+		context.waitTicks(20);
+		look(context, 180.0F, 0.0F);
+		hold(context);
+		context.waitTicks(20);
+		double eye = server.computeOnServer(s -> player(s).getEyeY());
+		// The bedrock wall is the only thing in its way. What little it picked up rests against that.
+		Vec3 seen = center(server);
+		check(Math.abs(seen.x - 0.5) < 0.05 && Math.abs(seen.y - eye) < 0.05 && seen.z < -46.0, "through the gaps it went to " + seen);
+
+		// Half a block lower the slab is in the way.
+		context.runOnClient(client -> ClientPlayNetworking.send(new GrabCameraPayload(new Vec3(0.0, 1.3, 0.0))));
+		context.waitTicks(10);
+		check(center(server).z > -26.0, "a lower camera still sees over the slab, to " + center(server));
 		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-		context.waitTicks(3);
+		context.waitTicks(45);
+
+		// A camera far from the player is not believed.
+		hold(context);
+		context.runOnClient(client -> ClientPlayNetworking.send(new GrabCameraPayload(new Vec3(0.0, 9.0, 0.0))));
+		context.waitTicks(20);
+		check(Math.abs(center(server).y - eye) < 2.0, "aims from " + center(server).y);
+		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitTicks(45);
+
+		// A bigger player looks from higher up.
+		server.runCommand("fill -5 -59 -30 5 -50 -15 air");
+		server.runCommand("attribute @p minecraft:scale base set 3");
+		context.waitTicks(40);
+		look(context, 180.0F, 0.0F);
+		hold(context);
+		context.waitTicks(20);
+		double tall = server.computeOnServer(s -> player(s).getEyeY());
+		check(tall > eye + 3.0, "the player did not grow");
+		Vec3 above = center(server);
+		check(Math.abs(above.x - 0.5) < 0.05 && Math.abs(above.y - tall) < 0.05 && above.z < -46.0, "a tall player aims at " + above + " from " + tall);
+		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitTicks(45);
+		server.runCommand("attribute @p minecraft:scale base set 1");
 	}
 }

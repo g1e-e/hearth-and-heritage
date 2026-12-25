@@ -3,6 +3,7 @@ package dev.g1ee.hearthandheritage.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.worldheart.GrabSettings;
@@ -63,7 +64,8 @@ public final class HearthConfig {
 					if (read != null) {
 						data = read;
 						// A file from an older version: add the settings it is missing so they can be found.
-						write = !json.getAsJsonObject().has("attunementHours") || !json.getAsJsonObject().has("worldHeartGrab");
+						write = !json.getAsJsonObject().has("attunementHours") || !json.getAsJsonObject().has("worldHeartGrab")
+								|| json.getAsJsonObject().get("worldHeartGrab") instanceof JsonObject grab && !grab.has("maxRange");
 					}
 				}
 			} else {

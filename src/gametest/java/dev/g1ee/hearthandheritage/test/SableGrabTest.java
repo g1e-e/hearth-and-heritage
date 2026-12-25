@@ -166,7 +166,7 @@ final class SableGrabTest {
 			server.runOnServer(s -> HearthConfig.grab().maxPullRadius = 2.0);
 			context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 			context.waitTicks(4);
-			check(server.computeOnServer(s -> GrabServer.distance(s.getPlayerList().getPlayers().getFirst())) > 0.0, "could not grab a structure");
+			check(server.computeOnServer(s -> GrabServer.heldBlocks(s.getPlayerList().getPlayers().getFirst())) > 0, "could not grab a structure");
 			release(context);
 			int rest = server.computeOnServer(s -> moving(s.overworld()).size());
 			Contents bite = server.computeOnServer(s -> contents(s.overworld()));

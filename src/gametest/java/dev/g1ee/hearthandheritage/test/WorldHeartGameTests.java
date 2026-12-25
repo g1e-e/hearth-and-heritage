@@ -93,20 +93,12 @@ public final class WorldHeartGameTests {
 	}
 
 	@GameTest
-	public void grabSpeedGrowsExponentially(GameTestHelper helper) {
+	public void grabSettingsAreChecked(GameTestHelper helper) {
 		GrabSettings settings = new GrabSettings();
 		check(helper, settings.problem() == null, "the default settings are refused: " + settings.problem());
-		check(helper, settings.distance(0.0) == 0.0, "it moves out before it is held");
-		check(helper, Math.abs(settings.distance(settings.launchSeconds) - settings.reach) < 1.0E-6, "it does not reach the end in time");
-		// Exponential: every half second multiplies the ground covered by the same factor.
-		double factor = Math.exp(settings.acceleration * 0.5);
-		for (double t = 0.5; t < settings.launchSeconds; t += 0.5) {
-			double before = settings.distance(t) - settings.distance(t - 0.5);
-			double after = settings.distance(t + 0.5) - settings.distance(t);
-			check(helper, Math.abs(after / before - factor) < 1.0E-6, "the speed grew by " + after / before + " at " + t + " s");
-		}
-		settings.launchSeconds = 0.0;
-		check(helper, settings.problem() != null, "a launch in no time is accepted");
+		check(helper, settings.maxBlocks(8.0) > settings.maxBlocks(5.0), "a wider pull does not hold more");
+		settings.pushSpeed = 0.0;
+		check(helper, settings.problem() != null, "a grab that cannot move away is accepted");
 		helper.succeed();
 	}
 

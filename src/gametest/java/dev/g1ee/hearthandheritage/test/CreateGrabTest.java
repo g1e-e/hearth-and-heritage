@@ -220,7 +220,7 @@ final class CreateGrabTest {
 		context.getInput().lookAt(0.0F, -4.0F);
 		hold(context);
 		context.waitTicks(4);
-		check(server.computeOnServer(s -> GrabServer.distance(s.getPlayerList().getPlayers().getFirst())) > 0.0, "could not grab a contraption");
+		check(server.computeOnServer(s -> GrabServer.heldBlocks(s.getPlayerList().getPlayers().getFirst())) > 0, "could not grab a contraption");
 		release(context);
 		int rest = server.computeOnServer(s -> moving(s.overworld(), 0));
 		HearthAndHeritage.LOGGER.info("Contraption after a bite: {}", rest);

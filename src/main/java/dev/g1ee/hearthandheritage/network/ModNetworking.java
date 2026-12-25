@@ -29,6 +29,7 @@ public final class ModNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningSelectPayload.TYPE, AwakeningSelectPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningScrollPayload.TYPE, AwakeningScrollPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningInputPayload.TYPE, AwakeningInputPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(GrabCameraPayload.TYPE, GrabCameraPayload.CODEC);
 	}
 
 	public static void onHeritageChoose(BiConsumer<ServerPlayer, @Nullable Identifier> handler) {

@@ -42,18 +42,23 @@ eventually, its own ability on the ability key.
 - **World Heart.** The most powerful one. Place a dragon egg on top of an active beacon, which turns the
   beam black, then have any lightning strike within 5 blocks of the egg. The egg becomes the World
   Heart; the beacon stays.
-  - **Grab** (hold left click). Puts a center of gravity on the ground you look at, up to 64 blocks away, which
-    then follows your aim. Wherever it goes, it drags the blocks around it to itself, and what gathers along its
-    path is the new terrain. It also moves outward by itself, exponentially faster: under a block in the first second, about 3 after two, 20 after three, and 128 blocks from you,
-    where it stops, after four. Let go to leave the terrain as it is.
-  - Scroll while holding to change how far it pulls, from 2 to 32 blocks. It starts at 8.
+  - **Grab** (hold left click). Controls a center of gravity that drags the blocks around it to itself and carries
+    them along as one mass, resting on whatever you look at.
+  - It goes where you look, up to 80 blocks away. The ray starts at your first-person camera, also with another
+    pose or scale, and only lands on what you could bump into, so it goes through open trapdoors and the gaps of
+    slabs and stairs. It also goes through every block this grab has moved, and treats ground it has just dug up as
+    still being there, so the center does not sink into its own hole.
+  - Look at nothing, or at something further away, and it moves away from you at 20 blocks per second, up to 80.
+  - Crouch and it comes towards you at 20 blocks per second, whatever you look at.
+  - It holds at most 6 blocks times the radius squared: 24 at radius 2, 384 at 8, 1536 at 16 and 6144 at 32. Past
+    that the blocks it has had the longest fall off and settle on the ground. Held still, it stops picking up once
+    it is full.
+  - Let go and the held blocks stay where they are.
+  - Scroll while holding to change the radius, from 2 to 32 blocks. It starts at 8.
   - Terrain moving faster than 10 blocks per second hurts and throws whatever it hits. Slower, it only pushes.
-  - Kept slow, it piles up a hill. Dragged along the ground it keeps finding more, and leaves a wall. Shot out
-    through the air it lives off what it gathered, and draws that out into a spike that ends in a point.
   - You see the blocks fly from the ground to their new place, which trails up to about half a second behind.
     Past 6000 in the air at once, further ones just appear.
-  - Every block comes from the ground it passes; none are created or lost. Terrain from earlier grabs stays where
-    it is, unless that terrain is what you grab.
+  - No blocks are created or lost.
   - Everything moves except bedrock (and the inside of portals): builds, trees, chests and all. The block tag
     `hearth_and_heritage:world_heart_immovable` lists what stays. The patch right under your own feet is left alone.
   - Blocks keep their contents, data and state: chest and furnace items, sign text, a cauldron's water level.
@@ -76,11 +81,12 @@ eventually, its own ability on the ability key.
   "artificeOwners": ["0aee8800-bc21-4eea-81f5-f188daf537ef"],
   "attunementHours": 25.0,
   "worldHeartGrab": {
-    "reach": 128.0,
-    "launchSeconds": 4.0,
-    "acceleration": 1.865,
-    "grabRange": 64.0,
+    "maxRange": 80.0,
+    "pushSpeed": 20.0,
+    "pullSpeed": 20.0,
+    "followSpeed": 160.0,
     "maxPullRadius": 32.0,
+    "blocksPerRadiusSquared": 6.0,
     "safeSpeed": 10.0,
     "damagePerSpeed": 0.25,
     "maxDamage": 40.0,
@@ -89,9 +95,9 @@ eventually, its own ability on the ability key.
 }
 ```
 
-The grab moves out by `a * (e^(acceleration * t) - 1)` blocks in `t` seconds, reaching `reach` at
-`launchSeconds`. A higher `acceleration` means a slower start and a more sudden launch. It also stops where the
-simulation distance ends, so 128 blocks needs a simulation distance of at least 9 chunks.
+Speeds are in blocks per second: `pushSpeed` for moving away, `pullSpeed` for coming closer while crouching, and
+`followSpeed` for how fast it can follow your look. The most blocks it holds is `blocksPerRadiusSquared` times the
+radius squared. It also stops where the simulation distance ends, so 80 blocks needs one of at least 6 chunks.
 
 Reload it in game with `/hearth_and_heritage reload` (admin permission).
 
