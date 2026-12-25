@@ -65,7 +65,7 @@ public final class HearthConfig {
 						data = read;
 						// A file from an older version: add the settings it is missing so they can be found.
 						write = !json.getAsJsonObject().has("attunementHours") || !json.getAsJsonObject().has("worldHeartGrab")
-								|| json.getAsJsonObject().get("worldHeartGrab") instanceof JsonObject grab && !grab.has("maxRange");
+								|| json.getAsJsonObject().get("worldHeartGrab") instanceof JsonObject grab && !grab.has("pullSpeed");
 					}
 				}
 			} else {

@@ -284,7 +284,7 @@ final class Ground {
 		}
 	}
 
-	private boolean mayDig(BlockPos pos, BlockState state) {
+	boolean mayDig(BlockPos pos, BlockState state) {
 		return mayTake(pos, Vec3.atCenterOf(pos), state);
 	}
 
