@@ -58,6 +58,8 @@ final class Clay {
 	private static final double BELL = 0.2974;
 	/** Even the tip is this thick, to stay in one piece. */
 	private static final double THINNEST = 0.8;
+	/** Blocks that move at most this far are seen sliding there. */
+	private static final double SLIDE = 2.5;
 	private static final int DAYLIGHT = 8;
 	private static final int MAX_RIDERS = 40000;
 	private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS | Block.UPDATE_SKIP_ON_PLACE;
@@ -855,7 +857,7 @@ final class Clay {
 
 	// --- moving the blocks ------------------------------------------------------------------------
 
-	/** The closest place on the way out of the ground where there was a block already, or null if it was right here. */
+	/** The closest place on the way out of the ground where there was a block already, or null if it was right here or too far away. */
 	private @Nullable BlockPos start(Place place) {
 		if (homes.containsKey(place.at())) {
 			return null;
@@ -863,7 +865,8 @@ final class Clay {
 		BlockPos.MutableBlockPos from = place.from().mutable();
 		for (int i = 0; i < 48; i++) {
 			if (at(from.asLong()) != null) {
-				return from.immutable();
+				// Any further and it would come loose from the blocks around it on the way.
+				return from.distSqr(BlockPos.of(place.at())) > SLIDE * SLIDE ? null : from.immutable();
 			}
 			from.move(up.getOpposite());
 		}
