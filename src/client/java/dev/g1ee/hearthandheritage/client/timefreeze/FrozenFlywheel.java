@@ -16,6 +16,8 @@ import dev.g1ee.hearthandheritage.client.mixin.create.StorageAccessor;
 import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -74,6 +76,12 @@ public final class FrozenFlywheel {
 	/** Read by Flywheel's worker threads, so it is replaced and never changed. */
 	private static volatile Set<Object> frozen = Set.of();
 
+	/**
+	 * What the game itself draws until it has landed. Flywheel puts chests, minecarts and the like together from parts
+	 * that do not tell which block they belong to, so they would not stay together. Replaced and never changed.
+	 */
+	private static volatile Set<Object> handedOver = Set.of();
+
 	private FrozenFlywheel() {
 	}
 
@@ -84,7 +92,60 @@ public final class FrozenFlywheel {
 
 	/** Whether Flywheel draws something, so that the game must not. */
 	public static boolean draws(BlockEntity entity) {
-		return entity.getLevel() != null && VisualizationManager.supportsVisualization(entity.getLevel()) && VisualizationHelper.skipVanillaRender(entity);
+		return !isHandedOver(entity) && entity.getLevel() != null && VisualizationManager.supportsVisualization(entity.getLevel()) && VisualizationHelper.skipVanillaRender(entity);
+	}
+
+	public static boolean isHandedOver(Object owner) {
+		Set<Object> now = handedOver;
+		return !now.isEmpty() && now.contains(owner);
+	}
+
+	/** Has only the game draw what is its own, and returns the block entities that it did not draw until now. */
+	public static List<BlockEntity> handOver(Level level, List<BlockEntity> blockEntities, List<Entity> entities) {
+		VisualizationManager manager = VisualizationManager.get(level);
+		if (manager == null) {
+			return List.of();
+		}
+		Set<Object> owners = Collections.newSetFromMap(new IdentityHashMap<>());
+		List<BlockEntity> found = new ArrayList<>();
+		for (BlockEntity entity : blockEntities) {
+			if (BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType()).getNamespace().equals(Identifier.DEFAULT_NAMESPACE) && VisualizationHelper.canVisualize(entity)) {
+				if (draws(entity)) {
+					found.add(entity);
+				}
+				owners.add(entity);
+				manager.blockEntities().queueRemove(entity);
+			}
+		}
+		for (Entity entity : entities) {
+			if (BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace().equals(Identifier.DEFAULT_NAMESPACE) && VisualizationHelper.canVisualize(entity)) {
+				owners.add(entity);
+				Float since = SINCE.get(entity);
+				if (since != null) {
+					FrozenVisuals.stopped(entity, Mth.frac(since));
+				}
+				manager.entities().queueRemove(entity);
+			}
+		}
+		handedOver = owners;
+		return found;
+	}
+
+	/** Flywheel draws them again. */
+	public static void takeBack(@Nullable Level level) {
+		Set<Object> owners = handedOver;
+		handedOver = Set.of();
+		VisualizationManager manager = owners.isEmpty() || level == null ? null : VisualizationManager.get(level);
+		if (manager == null) {
+			return;
+		}
+		for (Object owner : owners) {
+			if (owner instanceof BlockEntity entity && !entity.isRemoved()) {
+				manager.blockEntities().queueAdd(entity);
+			} else if (owner instanceof Entity entity && !entity.isRemoved()) {
+				manager.entities().queueAdd(entity);
+			}
+		}
 	}
 
 	public static boolean isContraption(Entity entity) {

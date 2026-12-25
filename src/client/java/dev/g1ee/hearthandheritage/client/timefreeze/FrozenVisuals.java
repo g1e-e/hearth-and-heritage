@@ -65,6 +65,11 @@ public final class FrozenVisuals {
 		ENTITIES.keySet().removeIf(which);
 	}
 
+	/** It has been drawn by something else until now, which stopped it that far into the tick. */
+	static void stopped(Entity entity, float partialTick) {
+		STOPPED.put(entity, partialTick);
+	}
+
 	/** An entity is somewhere else now, but still looks the same. */
 	static void move(Entity entity, Vec3i step) {
 		EntityRenderState state = ENTITIES.get(entity);

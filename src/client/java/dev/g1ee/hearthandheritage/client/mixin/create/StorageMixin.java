@@ -6,6 +6,7 @@ import com.zurrtum.create.client.flywheel.api.task.Plan;
 import com.zurrtum.create.client.flywheel.api.visual.DynamicVisual;
 import com.zurrtum.create.client.flywheel.api.visual.TickableVisual;
 import com.zurrtum.create.client.flywheel.api.visual.Visual;
+import com.zurrtum.create.client.flywheel.api.visualization.VisualizationContext;
 import com.zurrtum.create.client.flywheel.impl.visualization.storage.Storage;
 import com.zurrtum.create.client.flywheel.lib.task.ConditionalPlan;
 import com.zurrtum.create.client.flywheel.lib.task.functional.ConsumerWithContext;
@@ -44,6 +45,14 @@ abstract class StorageMixin<T> {
 	@ModifyExpressionValue(method = "setup", at = @At(value = "INVOKE", target = "Lcom/zurrtum/create/client/flywheel/api/visual/TickableVisual;planTick()Lcom/zurrtum/create/client/flywheel/api/task/Plan;"))
 	private Plan<TickableVisual.Context> hearthAndHeritage$holdTicks(Plan<TickableVisual.Context> plan, @Local(argsOnly = true) Visual visual) {
 		return ConditionalPlan.<TickableVisual.Context>on(() -> !FrozenFlywheel.isFrozen(visual)).then(plan);
+	}
+
+	/** Those it gets back when they have landed. */
+	@Inject(method = "add", at = @At("HEAD"), cancellable = true)
+	private void hearthAndHeritage$addLater(VisualizationContext visualizationContext, T object, float partialTick, CallbackInfo ci) {
+		if (FrozenFlywheel.isHandedOver(object)) {
+			ci.cancel();
+		}
 	}
 
 	@Inject(method = "update", at = @At("HEAD"), cancellable = true)

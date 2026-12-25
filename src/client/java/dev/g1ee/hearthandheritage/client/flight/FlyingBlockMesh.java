@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.longs.AbstractLong2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -15,22 +16,32 @@ import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -45,6 +56,15 @@ final class FlyingBlockMesh implements AutoCloseable {
 	private static final VertexFormatElement BLOCK = VertexFormatElement.register(freeId(), 0, VertexFormatElement.Type.FLOAT, false, 4);
 	/** The color among the blocks it flies with. The other one is for between its new neighbours. */
 	private static final VertexFormatElement FLYING_COLOR = VertexFormatElement.register(freeId(), 0, VertexFormatElement.Type.UBYTE, true, 4);
+	/**
+	 * How far off the middle of its place it was, compared to now, like flowers are. And whether it is a side that
+	 * cannot be seen while the block has its neighbour, like between two panes of glass, or only belongs to one half
+	 * of the way: grass is turned one way in its old place and another way in the new one.
+	 */
+	private static final VertexFormatElement BEFORE = VertexFormatElement.register(freeId(), 0, VertexFormatElement.Type.BYTE, true, 4);
+	private static final int BETWEEN = 1;
+	private static final int FIRST_HALF = 2;
+	private static final int SECOND_HALF = 4;
 	static final VertexFormat FORMAT = VertexFormat.builder()
 			.add("Position", VertexFormatElement.POSITION)
 			.add("Color", VertexFormatElement.COLOR)
@@ -52,11 +72,15 @@ final class FlyingBlockMesh implements AutoCloseable {
 			.add("UV2", VertexFormatElement.UV2)
 			.add("Block", BLOCK)
 			.add("FlyingColor", FLYING_COLOR)
+			.add("Before", BEFORE)
 			.build();
 	/** With more blocks than this, those with others all around them are left out. */
 	private static final int ALL = 8000;
 
 	final Map<ChunkSectionLayer, Layer> layers = new EnumMap<>(ChunkSectionLayer.class);
+
+	private long fromSection;
+	private long toSection;
 
 	private FlyingBlockMesh() {
 	}
@@ -70,7 +94,12 @@ final class FlyingBlockMesh implements AutoCloseable {
 		throw new IllegalStateException("No vertex format element left");
 	}
 
+	/** The vertices of blocks that went from one section of the terrain to another. */
+	record Part(long from, long to, int start, int count) {
+	}
+
 	static final class Layer implements VertexConsumer {
+		final List<Part> parts = new ArrayList<>();
 		final ByteBufferBuilder buffer = new ByteBufferBuilder(1 << 16);
 		int vertices;
 		private float baseX;
@@ -81,6 +110,24 @@ final class FlyingBlockMesh implements AutoCloseable {
 		private float middleZ;
 		private float way;
 		private long vertex;
+		private long from;
+		private long to;
+		private int partStart;
+
+		private void beginPart(long from, long to) {
+			if (this.from != from || this.to != to) {
+				endPart();
+				this.from = from;
+				this.to = to;
+			}
+		}
+
+		private void endPart() {
+			if (vertices > partStart) {
+				parts.add(new Part(from, to, partStart, vertices - partStart));
+				partStart = vertices;
+			}
+		}
 
 		@Override
 		public VertexConsumer addVertex(float x, float y, float z) {
@@ -94,6 +141,7 @@ final class FlyingBlockMesh implements AutoCloseable {
 			MemoryUtil.memPutFloat(block + 4, middleY);
 			MemoryUtil.memPutFloat(block + 8, middleZ);
 			MemoryUtil.memPutFloat(block + 12, way);
+			MemoryUtil.memPutInt(vertex + FORMAT.getOffset(BEFORE), 0);
 			return this;
 		}
 
@@ -170,29 +218,42 @@ final class FlyingBlockMesh implements AutoCloseable {
 		double far = Math.max(1.0E-3, flight.offset.distSqr(BlockPos.ZERO));
 		BlockModelLighter.enableCaching();
 		try {
-			for (long to : moves.keySet()) {
-				pos.set(to);
+			// Glass is drawn section by section, see FlyingBlocks.
+			List<Long2LongMap.Entry> order = new ArrayList<>();
+			moves.long2LongEntrySet().forEach(move -> order.add(new AbstractLong2LongMap.BasicEntry(move.getLongKey(), move.getLongValue())));
+			order.sort(Comparator.<Long2LongMap.Entry>comparingLong(move -> SectionPos.blockToSection(move.getLongValue())).thenComparingLong(move -> SectionPos.blockToSection(move.getLongKey())));
+			for (Long2LongMap.Entry move : order) {
+				pos.set(move.getLongKey());
 				BlockState state = level.getBlockState(pos);
 				if (state.getRenderShape() == RenderShape.MODEL && (all || !isBuried(level, moves, pos, next))) {
-					blocks.tesselateBlock((x, y, z, quad, instance) -> {
+					BlockStateModel model = models.get(state);
+					BlockQuadOutput output = (x, y, z, quad, instance) -> {
 						for (int i = 0; i < 4; i++) {
 							flyingColors.add(instance.getColor(i));
 						}
-					}, 0, 0, 0, together, pos, state, models.get(state), state.getSeed(pos));
+					};
+					long before = state.getSeed(BlockPos.of(move.getLongValue()));
+					if (!looksTheSame(model, before, state.getSeed(pos))) {
+						blocks.tesselateBlock(output, 0, 0, 0, together, pos, state, model, before);
+					}
+					blocks.tesselateBlock(output, 0, 0, 0, together, pos, state, model, state.getSeed(pos));
 				}
 			}
 			BlockModelLighter.clearCache();
 			BlockModelLighter.enableCaching();
-			for (Long2LongMap.Entry move : moves.long2LongEntrySet()) {
+			int[] half = {0};
+			for (Long2LongMap.Entry move : order) {
 				pos.set(move.getLongKey());
 				BlockState state = level.getBlockState(pos);
 				if (state.isAir() || !all && isBuried(level, moves, pos, next)) {
 					continue;
 				}
 				BlockPos from = BlockPos.of(move.getLongValue());
+				mesh.fromSection = SectionPos.asLong(from);
+				mesh.toSection = SectionPos.asLong(pos);
 				BlockPos step = pos.subtract(from);
 				double times = (step.getX() * (double) flight.offset.getX() + step.getY() * (double) flight.offset.getY() + step.getZ() * (double) flight.offset.getZ()) / far;
-				Block block = new Block((float) (pos.getX() - flight.origin.x), (float) (pos.getY() - flight.origin.y), (float) (pos.getZ() - flight.origin.z),
+				Placed block = new Placed((float) (pos.getX() - flight.origin.x), (float) (pos.getY() - flight.origin.y), (float) (pos.getZ() - flight.origin.z),
 						(float) ((Math.round(times) + 512) * 256 + light.around(from)));
 				FluidState fluid = state.getFluidState();
 				if (!fluid.isEmpty()) {
@@ -201,14 +262,31 @@ final class FlyingBlockMesh implements AutoCloseable {
 				}
 				if (state.getRenderShape() == RenderShape.MODEL) {
 					boolean opaque = ModelBlockRenderer.forceOpaque(cutoutLeaves, state);
+					Vec3 before = state.getOffset(from).subtract(state.getOffset(pos));
+					int hiddenSides = state.canOcclude() ? 0 : hiddenSides(level, moves, state, pos, from, next);
 					BlockQuadOutput output = (x, y, z, quad, instance) -> {
+						boolean hidden = (hiddenSides & 1 << quad.direction().ordinal()) != 0 && isOutside(quad);
 						Layer layer = mesh.layer(opaque ? ChunkSectionLayer.SOLID : quad.materialInfo().layer(), block, block.x, block.y, block.z);
 						layer.putBlockBakedQuad(x, y, z, quad, instance);
 						for (int i = 0; i < 4; i++) {
-							Layer.put(layer.vertex - (long) (3 - i) * FORMAT.getVertexSize() + FORMAT.getOffset(FLYING_COLOR), flyingColors.getInt(corner[0]++));
+							long vertex = layer.vertex - (long) (3 - i) * FORMAT.getVertexSize();
+							Layer.put(vertex + FORMAT.getOffset(FLYING_COLOR), flyingColors.getInt(corner[0]++));
+							long at = vertex + FORMAT.getOffset(BEFORE);
+							MemoryUtil.memPutByte(at, (byte) Math.round(127 * before.x));
+							MemoryUtil.memPutByte(at + 1, (byte) Math.round(127 * before.y));
+							MemoryUtil.memPutByte(at + 2, (byte) Math.round(127 * before.z));
+							MemoryUtil.memPutByte(at + 3, (byte) (half[0] | (hidden ? BETWEEN : 0)));
 						}
 					};
-					blocks.tesselateBlock(output, 0, 0, 0, level, pos, state, models.get(state), state.getSeed(pos));
+					BlockStateModel model = models.get(state);
+					long seed = state.getSeed(from);
+					if (!looksTheSame(model, seed, state.getSeed(pos))) {
+						half[0] = FIRST_HALF;
+						blocks.tesselateBlock(output, 0, 0, 0, level, pos, state, model, seed);
+						half[0] = SECOND_HALF;
+					}
+					blocks.tesselateBlock(output, 0, 0, 0, level, pos, state, model, state.getSeed(pos));
+					half[0] = 0;
 				}
 			}
 		} catch (Throwable t) {
@@ -217,14 +295,27 @@ final class FlyingBlockMesh implements AutoCloseable {
 		} finally {
 			BlockModelLighter.clearCache();
 		}
+		mesh.layers.values().forEach(Layer::endPart);
 		return mesh;
 	}
 
-	private record Block(float x, float y, float z, float way) {
+	private static boolean looksTheSame(BlockStateModel model, long seed, long other) {
+		if (seed == other) {
+			return true;
+		}
+		List<BlockStateModelPart> parts = new ArrayList<>();
+		List<BlockStateModelPart> others = new ArrayList<>();
+		model.collectParts(RandomSource.createThreadLocalInstance(seed), parts);
+		model.collectParts(RandomSource.createThreadLocalInstance(other), others);
+		return parts.equals(others);
 	}
 
-	private Layer layer(ChunkSectionLayer which, Block block, float x, float y, float z) {
+	private record Placed(float x, float y, float z, float way) {
+	}
+
+	private Layer layer(ChunkSectionLayer which, Placed block, float x, float y, float z) {
 		Layer layer = layers.computeIfAbsent(which, key -> new Layer());
+		layer.beginPart(fromSection, toSection);
 		layer.baseX = x;
 		layer.baseY = y;
 		layer.baseZ = z;
@@ -233,6 +324,38 @@ final class FlyingBlockMesh implements AutoCloseable {
 		layer.middleZ = block.z + 0.5F;
 		layer.way = block.way;
 		return layer;
+	}
+
+	/** The sides, one bit each, on which its neighbour in its old place covered it. */
+	private static int hiddenSides(ClientLevel level, Long2LongMap moves, BlockState state, BlockPos pos, BlockPos from, BlockPos.MutableBlockPos next) {
+		int hidden = 0;
+		for (Direction direction : Direction.values()) {
+			long neighbour = from.relative(direction).asLong();
+			next.setWithOffset(pos, direction);
+			// Either it has come along, or it is still there.
+			if (!moves.containsKey(next.asLong()) || moves.get(next.asLong()) != neighbour) {
+				if (moves.containsKey(neighbour)) {
+					continue;
+				}
+				next.set(neighbour);
+			}
+			if (!Block.shouldRenderFace(state, level.getBlockState(next), direction)) {
+				hidden |= 1 << direction.ordinal();
+			}
+		}
+		return hidden;
+	}
+
+	/** Whether it lies on the side of the block that it faces. */
+	private static boolean isOutside(BakedQuad quad) {
+		Direction direction = quad.direction();
+		float side = direction.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+		for (int i = 0; i < BakedQuad.VERTEX_COUNT; i++) {
+			if (Math.abs(quad.position(i).get(direction.getAxis().ordinal()) - side) > 1.0E-4F) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static boolean isBuried(ClientLevel level, Long2LongMap moves, BlockPos pos, BlockPos.MutableBlockPos next) {

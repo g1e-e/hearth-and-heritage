@@ -1,5 +1,6 @@
 package dev.g1ee.hearthandheritage.test;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.client.flight.ClientFlight;
 import dev.g1ee.hearthandheritage.worldheart.TimeGrab;
@@ -10,6 +11,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Screenshot;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -33,7 +35,9 @@ public class ClientFlightTest implements FabricClientGameTest {
 			server.runCommand("gamerule spawn_mobs false");
 			server.runCommand("gamerule advance_time false");
 			server.runCommand("time set 6000");
-			server.runCommand("tp @a 0.5 -56 -4.5 -20 12");
+			// High enough to see the roof with everything on it.
+			server.runCommand("setblock 0 -53 -2 stone");
+			server.runCommand("tp @a 0.5 -52 -1.5 20 22");
 			// A little house with everything that is drawn in its own way.
 			server.runCommand("fill -5 -60 6 -1 -57 10 oak_planks hollow");
 			server.runCommand("fill -5 -56 6 -1 -56 10 grass_block");
@@ -61,7 +65,14 @@ public class ClientFlightTest implements FabricClientGameTest {
 			context.waitTicks(2);
 			server.runOnServer(s -> TimeGrab.swapForTest(s.getPlayerList().getPlayers().getFirst(), AWAY));
 			context.waitFor(client -> ClientFlight.isActive());
-			int start = ClientTimeGrabTest.differentPixels(before, picture(context, "flight_start"));
+			// Everything hangs in its old place until all is ready, and it must not show when what draws it changes.
+			int start = 0;
+			for (int i = 0; !context.computeOnClient(client -> ClientFlight.hasTakenOff()); i++) {
+				Path hanging = picture(context, "flight_start_" + i);
+				if (!context.computeOnClient(client -> ClientFlight.hasTakenOff())) {
+					start = Math.max(start, changedPixels(before, hanging));
+				}
+			}
 			boolean waited = true;
 			for (int i = 1; context.computeOnClient(client -> ClientFlight.isActive()) && i < 80; i++) {
 				if (i % 4 == 0) {
@@ -78,13 +89,33 @@ public class ClientFlightTest implements FabricClientGameTest {
 			int diamonds = server.computeOnServer(s -> s.overworld().getBlockEntity(new BlockPos(-3, -55, 8).offset(AWAY)) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest
 					? chest.getItem(0).getCount() : -1);
 			boolean gold = server.computeOnServer(s -> s.overworld().getBlockState(new BlockPos(6, -58, 11).subtract(AWAY)).is(Blocks.GOLD_BLOCK));
-			if (start > 100) {
+			// The flame of the torch, and the shadow of the minecart, which Create draws twice as long as it stands still.
+			if (start > 250) {
 				throw new AssertionError(start + " pixels change before anything takes off");
 			}
 			if (!waited || diamonds != 5 || !gold) {
 				throw new AssertionError("waited " + waited + ", diamonds " + diamonds + ", gold " + gold);
 			}
 			context.runOnClient(client -> client.options.hideGui = false);
+		}
+	}
+
+	/** How many pixels of the whole picture look different. The ground may get a little lighter where a shadow goes. */
+	private static int changedPixels(Path first, Path second) {
+		try (NativeImage one = NativeImage.read(Files.newInputStream(first)); NativeImage other = NativeImage.read(Files.newInputStream(second))) {
+			int changed = 0;
+			for (int x = 0; x < one.getWidth(); x++) {
+				for (int y = 0; y < one.getHeight(); y++) {
+					int a = one.getPixel(x, y);
+					int b = other.getPixel(x, y);
+					if (Math.abs(ARGB.red(a) - ARGB.red(b)) > 24 || Math.abs(ARGB.green(a) - ARGB.green(b)) > 24 || Math.abs(ARGB.blue(a) - ARGB.blue(b)) > 24) {
+						changed++;
+					}
+				}
+			}
+			return changed;
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
 		}
 	}
 

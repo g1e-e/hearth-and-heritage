@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -45,7 +46,7 @@ public final class FlyingBlocks {
 			ChunkSectionLayer.TRANSLUCENT, pipeline("translucent")
 					.withColorTargetState(RenderPipelines.TRANSLUCENT_TERRAIN.getColorTargetState()).withShaderDefine("ALPHA_CUTOUT", 0.01F).build()));
 
-	private record Part(GpuBuffer vertices, int indices) {
+	private record Part(GpuBuffer vertices, int indices, List<FlyingBlockMesh.Part> parts) {
 	}
 
 	private static final Map<ChunkSectionLayer, Part> PARTS = new EnumMap<>(ChunkSectionLayer.class);
@@ -71,7 +72,7 @@ public final class FlyingBlocks {
 		mesh.layers.forEach((which, layer) -> {
 			try (ByteBufferBuilder.Result bytes = layer.buffer.build()) {
 				if (bytes != null) {
-					PARTS.put(which, new Part(RenderSystem.getDevice().createBuffer(() -> "Flying blocks", GpuBuffer.USAGE_VERTEX, bytes.byteBuffer()), layer.vertices / 4 * 6));
+					PARTS.put(which, new Part(RenderSystem.getDevice().createBuffer(() -> "Flying blocks", GpuBuffer.USAGE_VERTEX, bytes.byteBuffer()), layer.vertices / 4 * 6, layer.parts));
 				}
 			}
 		});
@@ -149,7 +150,16 @@ public final class FlyingBlocks {
 				pass.bindTexture("FrozenSampler", FrozenTextures.frozen(minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView()), sampler);
 				pass.bindTexture("Sampler2", minecraft.gameRenderer.lightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
 				pass.setVertexBuffer(0, part.vertices);
-				pass.drawIndexed(0, 0, part.indices, 1);
+				if (layer != ChunkSectionLayer.TRANSLUCENT) {
+					pass.drawIndexed(0, 0, part.indices, 1);
+					continue;
+				}
+				// Unlike the others, it would look darker if the terrain still shows it, too.
+				for (FlyingBlockMesh.Part some : part.parts) {
+					if (!ClientFlight.isStillInTerrain(some.from(), some.to())) {
+						pass.drawIndexed(0, some.start() / 4 * 6, some.count() / 4 * 6, 1);
+					}
+				}
 			}
 		}
 	}

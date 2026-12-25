@@ -25,6 +25,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -103,6 +104,11 @@ public final class ClientFlight {
 	private ClientFlight() {
 	}
 
+	/** Whether the first of it may be moving by now, for the eye. */
+	public static boolean hasTakenOff() {
+		return isActive() && (going.stage == Stage.FLYING || going.stage == Stage.LANDED);
+	}
+
 	/** Whether anything is somewhere else than it looks. */
 	public static boolean isActive() {
 		return going != null && going.stage != Stage.ANNOUNCED;
@@ -130,7 +136,36 @@ public final class ClientFlight {
 		news.moved().forEach(moved -> now.entities.put(moved.entity(), vector(moved.step())));
 		now.structures = new HashMap<>();
 		news.structures().forEach(structure -> now.structures.put(structure.id(), vector(structure.step())));
+		if (Compat.CREATE) {
+			now.blockEntities = handOver(level, now);
+		}
 		now.mesh = make(level, now);
+	}
+
+	private static List<BlockPos> handOver(ClientLevel level, Going now) {
+		List<BlockEntity> blockEntities = new ArrayList<>();
+		for (AABB area : new AABB[]{now.flight.box.bounds(), now.flight.box.moved(now.flight.offset).bounds()}) {
+			ChunkPos.rangeClosed(ChunkPos.containing(BlockPos.containing(area.getMinPosition())), ChunkPos.containing(BlockPos.containing(area.getMaxPosition()))).forEach(chunk ->
+					level.getChunk(chunk.x(), chunk.z()).getBlockEntities().forEach((pos, entity) -> {
+						if (!now.flight.step(Vec3.atCenterOf(pos)).equals(Vec3.ZERO) && !blockEntities.contains(entity)) {
+							blockEntities.add(entity);
+						}
+					}));
+		}
+		List<Entity> entities = new ArrayList<>();
+		for (int id : now.entities.keySet()) {
+			Entity entity = level.getEntity(id);
+			if (entity != null) {
+				entity.getSelfAndPassengers().forEach(entities::add);
+			}
+		}
+		return FrozenFlywheel.handOver(level, blockEntities, entities).stream().map(BlockEntity::getBlockPos).toList();
+	}
+
+	private static void takeBack() {
+		if (Compat.CREATE) {
+			FrozenFlywheel.takeBack(Minecraft.getInstance().level);
+		}
 	}
 
 	private static Vec3 vector(Vec3i step) {
@@ -167,6 +202,7 @@ public final class ClientFlight {
 			old.mesh.thenAcceptAsync(FlyingBlockMesh::close, Minecraft.getInstance());
 		}
 		show(old);
+		takeBack();
 		FlyingBlocks.clear();
 		FlyingBlocks.place(null);
 	}
@@ -183,6 +219,7 @@ public final class ClientFlight {
 			going = null;
 			hidden = LongSets.emptySet();
 			lightBefore = null;
+			takeBack();
 			FlyingBlocks.clear();
 			FlyingBlocks.place(null);
 		}
@@ -255,6 +292,7 @@ public final class ClientFlight {
 			case LANDED -> {
 				if (isTerrainDone(current, passed)) {
 					going = null;
+					takeBack();
 					FlyingBlocks.clear();
 					FlyingBlocks.place(null);
 					return;
@@ -280,14 +318,48 @@ public final class ClientFlight {
 		if (Compat.SODIUM) {
 			return SodiumTerrain.isDone();
 		}
+		return current.terrain.longStream().allMatch(ClientFlight::isTerrainMade);
+	}
+
+	private static @Nullable TerrainPart terrain(long section) {
 		ViewArea area = ((LevelRendererAccessor) Minecraft.getInstance().levelRenderer).getViewArea();
-		return area == null || current.terrain.longStream().allMatch(section -> !(((ViewAreaAccessor) area).findRenderSection(section) instanceof TerrainPart part) || part.hearthAndHeritage$isDone());
+		return area != null && ((ViewAreaAccessor) area).findRenderSection(section) instanceof TerrainPart part ? part : null;
+	}
+
+	private static boolean isTerrainMade(long section) {
+		TerrainPart part = terrain(section);
+		return part == null || part.hearthAndHeritage$isDone();
+	}
+
+	private static boolean looksLikeNow(long section) {
+		if (Compat.SODIUM) {
+			return SodiumTerrain.looksLikeNow(section);
+		}
+		TerrainPart part = terrain(section);
+		return part == null || part.hearthAndHeritage$looksLikeNow();
+	}
+
+	/** Whether blocks that go from one section to another are seen as part of the terrain right now, before or after their flight. */
+	static boolean isStillInTerrain(long from, long to) {
+		Going current = going;
+		if (current == null) {
+			return true;
+		}
+		return switch (current.stage) {
+			case ANNOUNCED, MAKING -> true;
+			case CLEARING -> !looksLikeNow(from);
+			case FLYING -> false;
+			case LANDED -> looksLikeNow(to);
+		};
 	}
 
 	/** A section of the game's own terrain. */
 	public interface TerrainPart {
-		/** Whether it looks like the blocks in it do now. */
+		/** Whether there is nothing to wait for. */
 		boolean hearthAndHeritage$isDone();
+
+		/** Whether it looks like the blocks in it do now. */
+		boolean hearthAndHeritage$looksLikeNow();
 	}
 
 	private static void makeTerrainAgain(Going current) {

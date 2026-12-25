@@ -34,6 +34,11 @@ abstract class RenderSectionMixin implements ClientFlight.TerrainPart {
 	/** One that nobody can see is not made again and stays dirty. */
 	@Override
 	public boolean hearthAndHeritage$isDone() {
-		return isDirty() || hearthAndHeritage$last == null || ((CompileTaskAccessor) hearthAndHeritage$last).getIsCompleted().get();
+		return isDirty() || hearthAndHeritage$looksLikeNow();
+	}
+
+	@Override
+	public boolean hearthAndHeritage$looksLikeNow() {
+		return !isDirty() && (hearthAndHeritage$last == null || ((CompileTaskAccessor) hearthAndHeritage$last).getIsCompleted().get());
 	}
 }
