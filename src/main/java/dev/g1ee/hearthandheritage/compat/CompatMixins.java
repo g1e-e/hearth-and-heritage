@@ -7,13 +7,16 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import java.util.List;
 import java.util.Set;
 
-/** Lists the mixins into Create only when it is there. */
-public final class CreateMixins implements IMixinConfigPlugin {
-	/** Whether this is for the config with the client's mixins. */
-	private boolean client;
+/** Lists the mixins into another mod only when it is there. */
+public final class CompatMixins implements IMixinConfigPlugin {
+	private String mixinPackage = "";
 
 	@Override
 	public List<String> getMixins() {
+		boolean client = mixinPackage.contains(".client.");
+		if (mixinPackage.endsWith(".sable")) {
+			return !Compat.SABLE ? List.of() : client ? List.of("ClientSubLevelMixin") : List.of("ServerSubLevelMixin", "SubLevelPhysicsSystemMixin");
+		}
 		if (!Compat.CREATE) {
 			return List.of();
 		}
@@ -24,7 +27,7 @@ public final class CreateMixins implements IMixinConfigPlugin {
 
 	@Override
 	public void onLoad(String mixinPackage) {
-		client = mixinPackage.contains(".client.");
+		this.mixinPackage = mixinPackage;
 	}
 
 	@Override

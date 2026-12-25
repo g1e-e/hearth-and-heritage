@@ -7,6 +7,7 @@ import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
 import dev.g1ee.hearthandheritage.timefreeze.FreezeBox;
 import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
+import dev.g1ee.hearthandheritage.worldheart.TimeGrab;
 import dev.g1ee.hearthandheritage.worldheart.WorldHeart;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -17,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -70,6 +72,15 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 		context.runOnClient(client -> ClientHeritageHud.setPanelOpen(false));
 		context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
 		context.waitFor(client -> ClientAbilities.awakening() != null);
+	}
+
+	/** A cube along the grid. */
+	static void hold(TestServerContext server, Vec3 center, double half) {
+		server.runOnServer(s -> TimeGrab.holdForTest(s.getPlayerList().getPlayers().getFirst(), new FreezeBox(center, new Vec3(0, 0, 1), new Vec3(1, 0, 0), half)));
+	}
+
+	static void swap(TestServerContext server, BlockPos by) {
+		server.runOnServer(s -> TimeGrab.swapForTest(s.getPlayerList().getPlayers().getFirst(), by));
 	}
 
 	@Override

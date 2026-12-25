@@ -269,6 +269,23 @@ public final class CreateSupport implements FreezeSupport {
 		}
 	}
 
+	@Override
+	public void beforeTake(ServerLevel level, BlockPos pos) {
+		switch (level.getBlockEntity(pos)) {
+			case MechanicalBearingBlockEntity bearing -> bearing.disassemble();
+			case ClockworkBearingBlockEntity bearing -> bearing.disassemble();
+			case LinearActuatorBlockEntity actuator -> actuator.disassemble();
+			case FluidTankBlockEntity tank when tank.getControllerBE() != null -> ConnectivityHandler.splitMulti(tank.getControllerBE());
+			case ItemVaultBlockEntity vault when vault.getControllerBE() != null -> ConnectivityHandler.splitMulti(vault.getControllerBE());
+			case TrackBlockEntity track -> {
+				track.removeInboundConnections(true);
+				track.getConnections().clear();
+			}
+			case null, default -> {
+			}
+		}
+	}
+
 	private static boolean isCut(BoxSwap swap, BlockPos corner, int x, int y, int z, Vec3i step) {
 		for (BlockPos pos : BlockPos.betweenClosed(corner, corner.offset(x - 1, y - 1, z - 1))) {
 			if (!goes(swap, pos, step)) {

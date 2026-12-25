@@ -24,6 +24,7 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -38,6 +39,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 /**
@@ -59,6 +61,7 @@ public final class BoxSwap {
 	private final Vec3i offset;
 	/** Where the block at each place goes. Always a permutation: every block moved makes room for another. */
 	private final Long2LongMap moves = new Long2LongLinkedOpenHashMap();
+	private final List<SwappedPayload.Structure> structures = new ArrayList<>();
 	/** Where blocks from moving structures ended up. */
 	private final LongSet added = new LongOpenHashSet();
 	private @Nullable SwappedPayload news;
@@ -102,6 +105,11 @@ public final class BoxSwap {
 		return to == STAYS ? null : BlockPos.of(to);
 	}
 
+	/** Tells the clients that a structure of another mod is somewhere else all at once. */
+	public void jumped(UUID structure, Vec3i step) {
+		structures.add(new SwappedPayload.Structure(structure, new BlockPos(step)));
+	}
+
 	/** What to tell the clients, once they have the blocks. */
 	public @Nullable SwappedPayload news() {
 		return news;
@@ -128,8 +136,8 @@ public final class BoxSwap {
 				jumps.add(new SwappedPayload.Moved(entities.get(i).getId(), entities.get(i).position(), new BlockPos(steps.get(i))));
 			}
 		}
-		news = new SwappedPayload(box, new BlockPos(offset), jumps);
 		TimeFreeze.SUPPORT.forEach(support -> support.afterSwap(this));
+		news = new SwappedPayload(box, new BlockPos(offset), jumps, List.copyOf(structures));
 		loose.forEach(this::putDown);
 		if (stoodFree) {
 			makeRoomForPlayer();
@@ -222,6 +230,19 @@ public final class BoxSwap {
 		}
 		entity.setChanged();
 		level.sendBlockUpdated(block.to, block.state, block.state, Block.UPDATE_CLIENTS);
+	}
+
+	/** Takes a block out of the level, with its data, without anything around it noticing. */
+	public Loose take(BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		BlockEntity entity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
+		CompoundTag data = entity == null ? null : entity.saveWithFullMetadata(level.registryAccess());
+		if (entity != null) {
+			TimeFreeze.SUPPORT.forEach(support -> support.beforeLift(entity, data));
+			level.removeBlockEntity(pos);
+		}
+		level.setBlock(pos, Blocks.AIR.defaultBlockState(), QUIETLY);
+		return new Loose(pos.immutable(), state, data);
 	}
 
 	/**

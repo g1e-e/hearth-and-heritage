@@ -1,6 +1,6 @@
 {
 	"required": true,
 	"package": "dev.g1ee.hearthandheritage.mixin.create",
-	"plugin": "dev.g1ee.hearthandheritage.compat.CreateMixins",
+	"plugin": "dev.g1ee.hearthandheritage.compat.CompatMixins",
 	"compatibilityLevel": "JAVA_25"
 }

@@ -28,6 +28,10 @@ public final class Compat {
 	}
 
 	public static void init() {
+		// First, so that it is known which structures move as a whole, with the contraptions on them.
+		if (SABLE) {
+			TimeFreeze.SUPPORT.add(new SableSupport());
+		}
 		if (CREATE) {
 			TimeFreeze.SUPPORT.add(new CreateSupport());
 		}
@@ -44,9 +48,13 @@ public final class Compat {
 	record Space(AABB area, UnaryOperator<Vec3> toWorld) {
 	}
 
+	/** Structures that a swap moves as a whole are left out, together with all that is on them. */
 	static List<Space> spaces(ServerLevel level, AABB area) {
 		List<Space> spaces = new ArrayList<>();
 		spaces.add(new Space(area, at -> at));
+		if (SABLE) {
+			SableSupport.addSpaces(level, area, spaces);
+		}
 		return spaces;
 	}
 }

@@ -59,6 +59,9 @@ public final class ClientFreeze {
 		ClientPlayNetworking.registerGlobalReceiver(SwappedPayload.TYPE, (payload, context) -> {
 			FrozenParticles.swap(context.client(), payload.box(), payload.offset());
 			payload.moved().forEach(moved -> jump(context.client(), moved));
+			if (context.client().level != null) {
+				payload.structures().forEach(structure -> TimeFreeze.SUPPORT.forEach(support -> support.jumped(context.client().level, structure.id(), structure.step())));
+			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(ContraptionBlocksTakenPayload.TYPE, (payload, context) -> {
 			if (context.client().level != null) {

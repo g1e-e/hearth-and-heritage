@@ -11,5 +11,8 @@ public final class ClientCompatTest implements FabricClientGameTest {
 		if (Compat.CREATE) {
 			CreateGrabTest.run(context);
 		}
+		if (Compat.SABLE) {
+			SableGrabTest.run(context);
+		}
 	}
 }

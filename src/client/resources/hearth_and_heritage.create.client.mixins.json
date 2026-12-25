@@ -1,7 +1,7 @@
 {
 	"required": true,
 	"package": "dev.g1ee.hearthandheritage.client.mixin.create",
-	"plugin": "dev.g1ee.hearthandheritage.compat.CreateMixins",
+	"plugin": "dev.g1ee.hearthandheritage.compat.CompatMixins",
 	"compatibilityLevel": "JAVA_25",
 	"injectors": {
 		"defaultRequire": 1

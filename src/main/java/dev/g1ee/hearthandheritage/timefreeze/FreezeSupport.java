@@ -10,6 +10,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jspecify.annotations.Nullable;
 
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /** What another mod needs beyond the general rules, because it moves things in its own way. */
@@ -34,6 +35,10 @@ public interface FreezeSupport {
 	default void prepare(BoxSwap swap) {
 	}
 
+	/** A block of a structure is about to be taken out on its own, without those it works together with. */
+	default void beforeTake(ServerLevel level, BlockPos pos) {
+	}
+
 	/** Whether a swap moves an entity that would not go by where its middle is; null leaves that rule. */
 	default @Nullable Boolean goesAlong(Entity entity) {
 		return null;
@@ -45,6 +50,10 @@ public interface FreezeSupport {
 
 	/** An entity is about to move by a whole number of blocks. On both sides. */
 	default void beforeMove(Entity entity, Vec3i step) {
+	}
+
+	/** On the client: {@link BoxSwap#jumped}. */
+	default void jumped(Level level, UUID structure, Vec3i step) {
 	}
 
 	/** Every block and entity is in its new place. */

@@ -22,7 +22,10 @@ repositories {
 		forRepository {
 			maven { url = 'https://maven.ryanhcode.dev/releases' }
 		}
-		filter { includeGroup 'dev.ryanhcode.sable-companion' }
+		filter {
+			includeGroup 'dev.ryanhcode.sable-companion'
+			includeGroup 'dev.ryanhcode.sable'
+		}
 	}
 }
 
@@ -53,9 +56,12 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-	// Optional: the mod runs without them. Only dev.g1ee.hearthandheritage.compat and mixin.create use them.
+	// Optional: the mod runs without them. Only dev.g1ee.hearthandheritage.compat, mixin.create and mixin.sable use them.
 	compileOnly "maven.modrinth:create-fly:${project.create_fly_version}"
 	compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${project.sable_companion_version}") {
+		transitive = false
+	}
+	compileOnly("dev.ryanhcode.sable:sable-common-1.21.1:${project.sable_version}") {
 		transitive = false
 	}
 	gametestCompileOnly "maven.modrinth:create-fly:${project.create_fly_version}"
@@ -64,6 +70,9 @@ dependencies {
 		gametestRuntimeOnly "maven.modrinth:create-fly:${project.create_fly_version}"
 	}
 	gametestCompileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${project.sable_companion_version}") {
+		transitive = false
+	}
+	gametestCompileOnly("dev.ryanhcode.sable:sable-common-1.21.1:${project.sable_version}") {
 		transitive = false
 	}
 	// -PsableJar=/path/to/sable.jar tests it on physics structures. No Sable for this Minecraft version is published.
