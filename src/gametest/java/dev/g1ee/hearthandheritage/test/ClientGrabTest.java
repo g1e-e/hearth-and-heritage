@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.test;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
+import dev.g1ee.hearthandheritage.client.worldheart.FlyingBlocks;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
@@ -19,20 +20,34 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** The World Heart's grab with real clicks, aim and scrolling, on a superflat world. */
 public final class ClientGrabTest implements FabricClientGameTest {
 	/** Where the things with contents, text or a level start out. */
 	private static final List<BlockPos> THINGS = List.of(new BlockPos(4, -60, 6), new BlockPos(5, -60, 6), new BlockPos(7, -59, 11),
 			new BlockPos(5, -60, 8), new BlockPos(4, -59, 12), new BlockPos(7, -57, 12), new BlockPos(-4, -60, 7));
+
+	/** On the way of the launch, far out of reach of where it starts. */
+	private static final BlockPos ON_THE_WAY = new BlockPos(0, -61, 26);
+
+	/** The most blocks one can fly in a tick, before the launch and during it. */
+	private static final double SLOW_FLIGHT = 4.0;
+	private static final double FAST_FLIGHT = 20.0;
 
 	/** @param blocks everything but bedrock and air */
 	private record Count(int blocks, int bedrock, int raised) {
@@ -102,6 +117,52 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		check(found.equals(expected), "saved " + found + " instead of " + expected);
 	}
 
+	/** Once everything has landed, the player sees exactly the world the server has. */
+	private static void checkSeen(ClientGameTestContext context, TestServerContext server) {
+		context.waitFor(client -> FlyingBlocks.count() == 0);
+		context.waitTicks(3);
+		List<BlockState> there = server.computeOnServer(s -> states(s.overworld()));
+		List<BlockState> seen = context.computeOnClient(client -> states(client.level));
+		int wrong = 0;
+		for (int i = 0; i < there.size(); i++) {
+			wrong += there.get(i) == seen.get(i) ? 0 : 1;
+		}
+		check(wrong == 0, wrong + " blocks look different from what they are");
+		check(context.computeOnClient(client -> BlockPos.betweenClosedStream(-30, -64, -10, 30, -30, 135).anyMatch(
+				pos -> client.level.getBlockEntity(pos) instanceof SignBlockEntity sign && sign.getFrontText().getMessage(0, false).getString().equals("hearth"))),
+				"the sign looks blank");
+	}
+
+	/** Follows every block in the air from tick to tick. */
+	private static final class Flights {
+		private Map<Object, Vec3> before = Map.of();
+		/** Where the player could see a block one tick ago. */
+		private Set<BlockPos> solid = Set.of();
+
+		/** Waits a tick. No block may jump, or show up where there was none. */
+		void tick(ClientGameTestContext context, double furthest) {
+			solid = context.computeOnClient(client -> BlockPos.betweenClosedStream(-20, -64, -10, 20, -40, 135)
+					.filter(pos -> !client.level.getBlockState(pos).isAir()).map(BlockPos::immutable).collect(Collectors.toSet()));
+			context.waitTick();
+			Map<Object, Vec3> now = context.computeOnClient(client -> FlyingBlocks.positionsForTest());
+			now.forEach((block, at) -> {
+				Vec3 last = before.get(block);
+				if (last != null) {
+					check(last.distanceTo(at) <= furthest, "a flying block jumped from " + last + " to " + at);
+				} else {
+					// It may also have landed there and left again within this tick.
+					check(BlockPos.betweenClosedStream(AABB.unitCubeFromLowerCorner(at).inflate(1.0)).anyMatch(solid::contains)
+							|| now.entrySet().stream().anyMatch(other -> before.containsKey(other.getKey()) && other.getValue().distanceTo(at) < 1.0), "a block came out of thin air at " + at);
+				}
+			});
+			before = now;
+		}
+	}
+
+	private static List<BlockState> states(Level level) {
+		return BlockPos.betweenClosedStream(-30, -64, -10, 30, -30, 135).map(level::getBlockState).toList();
+	}
+
 	private static float health(TestServerContext server, EntityType<? extends LivingEntity> type) {
 		return server.computeOnServer(s -> {
 			var found = s.overworld().getEntities(type, entity -> entity.isAlive());
@@ -142,6 +203,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		server.runCommand("setblock 4 -59 12 oak_wall_sign[facing=west]{front_text:{messages:[\"hearth\",\"\",\"\",\"\"]}}");
 		server.runCommand("setblock 7 -57 12 torch");
 		server.runCommand("setblock -4 -60 7 anvil");
+		server.runCommand("setblock 0 -61 26 gold_block");
 		// Right beside where the ground is grabbed, and far out where it launches.
 		server.runCommand("summon cow 1.5 -60 8.5 {NoAI:1b}");
 		server.runCommand("summon iron_golem 0.5 -59 60.5 {NoAI:1b,NoGravity:1b}");
@@ -158,6 +220,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		world.getClientLevel().waitForChunksRender(false);
 		context.waitTicks(20);
 		Count before = count(server);
+		Map<BlockPos, BlockState> things = server.computeOnServer(s -> THINGS.stream().collect(Collectors.toMap(pos -> pos, pos -> s.overworld().getBlockState(pos))));
 		float cow = health(server, EntityType.COW);
 		float golem = health(server, EntityType.IRON_GOLEM);
 		context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
@@ -175,15 +238,19 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		context.waitTick();
 		double start = distance(server);
 		check(start > 5.0 && start < 12.0, "grabbed at " + start);
+		Flights flights = new Flights();
 		for (int i = 1; i <= 19; i++) {
 			context.getInput().lookAt(0.0F, 12.0F - i * 0.7F);
-			context.waitTick();
+			flights.tick(context, SLOW_FLIGHT);
 		}
+		check(context.computeOnClient(client -> FlyingBlocks.count()) > 0, "no blocks are seen moving");
 		double[] out = new double[5];
 		out[1] = distance(server) - start;
 		check(health(server, EntityType.COW) == cow, "slowly moving terrain hurt a cow");
 		for (int second = 2; second <= 4; second++) {
-			context.waitTicks(20);
+			for (int i = 0; i < 20; i++) {
+				flights.tick(context, second == 2 ? SLOW_FLIGHT : FAST_FLIGHT);
+			}
 			out[second] = distance(server) - start;
 		}
 		context.waitTicks(10);
@@ -208,10 +275,16 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		check(after.blocks() == before.blocks(), "ground went from " + before.blocks() + " to " + after.blocks() + " blocks");
 		check(after.bedrock() == before.bedrock(), "bedrock moved");
 		for (BlockPos pos : THINGS) {
-			String left = server.computeOnServer(s -> s.overworld().getBlockState(pos).toString());
-			check(left.contains("air"), "still at " + pos.toShortString() + ": " + left);
+			boolean moved = server.computeOnServer(s -> s.overworld().getBlockState(pos) != things.get(pos)); // terrain may stand there now
+			check(moved, "still at " + pos.toShortString() + ": " + things.get(pos));
 		}
+		check(server.computeOnServer(s -> !s.overworld().getBlockState(ON_THE_WAY).is(Blocks.GOLD_BLOCK)), "did not drag in what it passed");
+		check(server.computeOnServer(s -> BlockPos.betweenClosedStream(-20, -64, 0, 20, 0, 140).anyMatch(pos -> s.overworld().getBlockState(pos).is(Blocks.GOLD_BLOCK))),
+				"lost what it dragged in on the way");
+		check(server.computeOnServer(s -> BlockPos.betweenClosedStream(-6, -62, 120, 6, -40, 135).anyMatch(pos -> pos.getY() > -61 && !s.overworld().getBlockState(pos).isAir())),
+				"the spike does not reach all the way out");
 		checkSaved(server);
+		checkSeen(context, server);
 		context.getInput().lookAt(-35.0F, 15.0F);
 		context.waitTicks(20);
 		context.takeScreenshot("grab_house_after");
@@ -231,6 +304,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		context.waitTicks(50);
 		Count second = count(server);
 		check(second.blocks() == before.blocks(), "the second grab changed the amount of ground");
+		checkSeen(context, server);
 		check(second.raised() > after.raised() + 20, "raised went from " + after.raised() + " to " + second.raised());
 
 		// Bedrock is the one thing that cannot be grabbed.

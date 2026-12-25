@@ -1,8 +1,12 @@
 package dev.g1ee.hearthandheritage.worldheart;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
-import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
+import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
+import dev.g1ee.hearthandheritage.network.ModNetworking;
+import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
@@ -28,15 +32,16 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * One hold of the World Heart's grab. The grabbed terrain has a tip that sits on the player's aim and
- * moves outward exponentially faster. Wherever the tip goes, terrain is drawn along behind it, so the
- * shape is whatever path the aim took. There are no preset shapes.
+ * One hold of the World Heart's grab. The player steers a center of gravity: it sits on their aim and moves
+ * outward exponentially faster. All along the way it drags the blocks within its radius to itself, see
+ * {@link Ground#pull}. They gather around it as a mass that moves with it, and what falls behind is the
+ * new terrain. There are no preset shapes.
  *
  * <ul>
- * <li>While the aim points into the ground, the tip rides along its surface and raises a ridge.
- * <li>In the air, the terrain lives off the ground it left: it gets thinner until it runs out.
- * <li>The end is always tapered: blunt when it moves slowly, a long spike when it moves fast.
- * <li>Every block comes out of the real ground, see {@link Ground}.
+ * <li>Slow, it gathers a lot in one place. Fast, the mass is drawn out into a long spike.
+ * <li>Along the ground it keeps finding more, so it leaves a wall. Up in the air it lives off what it
+ * carries and gets thinner.
+ * <li>While the aim points into the ground, the center moves along its surface.
  * </ul>
  */
 final class Grab {
@@ -50,56 +55,80 @@ final class Grab {
 	private static final int DROP = 3;
 	/** Blocks the tip can climb for each block it moves. */
 	private static final double STEEPEST = 4.0;
-	/** The shortest distance terrain can go through the air before it runs out. */
-	private static final double MIN_AIR_LENGTH = 24.0;
-	/** Radius gained per block behind the tip: blunt at or below the first speed, sharp from the second. */
-	private static final double BLUNT = 1.0;
-	private static final double SHARP = 0.22;
-	private static final double BLUNT_SPEED = 6.0;
-	private static final double SHARP_SPEED = 60.0;
+	/** What it does at or below the first speed, in blocks per second, and what from the second. */
+	private static final double GATHERING_SPEED = 12.0;
+	private static final double LAUNCH_SPEED = 60.0;
+	/** Blocks pulled in per tick, for each square block of the radius squared. */
+	private static final double PULL = 0.75;
+	/** The most places it pulls from in one tick. */
+	private static final int MAX_PULLS = 8;
+	/** The mass leaves most of itself behind over this many blocks. */
+	private static final double SHED_LENGTH = 30.0;
+	/** Radius gained per block behind the tip once it is launched. */
+	private static final double SHARPNESS = 0.22;
+	/** How much of the pull's radius is left standing right under the center. */
+	private static final double KEEP = 0.4;
+	/** On the ground, terrain sits this much of its radius above the surface, or it would only fill its own hollow. */
+	private static final double PILE_HEIGHT = 0.8;
+	/** Blocks the center moves while that comes and goes. */
+	private static final double PILE_CHANGE = 6.0;
 	/** Large terrain is uneven, like a natural hillside. */
 	private static final double ROUGH_RADIUS = 3.0;
 	private static final double ROUGHNESS = 0.25;
+	private static final double ROUGH_SCALE = 6.0;
 	private static final double PLAYER_ROOM = 0.6;
-	/** After letting go, blocks still waiting for someone to move out of the way are given up after this long. */
+	/** How long after letting go blocks wait for someone to move out of the way. */
 	private static final int SETTLE_TICKS = 40;
 
-	/** A point the tip went through. */
-	private static final class PathPoint {
-		final Vec3 at;
-		/** Length of the path up to here. */
-		final double along;
-		final double radius;
-		final double sharpness;
-		/** The radius that has been filled in so far. */
-		double filled = -1.0;
-
-		PathPoint(Vec3 at, double along, double radius, double sharpness) {
-			this.at = at;
-			this.along = along;
-			this.radius = radius;
-			this.sharpness = sharpness;
+	/**
+	 * A point the center went through.
+	 *
+	 * @param along how far along its path that was
+	 * @param pile  from 0, where terrain forms around the center, to 1, where it piles up on the ground there
+	 */
+	private record PathPoint(Vec3 at, double along, double pile) {
+		/** The middle of a ball of terrain here. */
+		Vec3 middle(double size) {
+			return at.add(0.0, pile * PILE_HEIGHT * size, 0.0);
 		}
 	}
 
+	/** How far from the center players still get to see the blocks move. */
+	private static final double SEEN_FROM = 256.0;
+
+	private static int lastId;
+
+	private final int id = ++lastId;
 	private final ServerLevel level;
 	private final ServerPlayer player;
 	private final GrabSettings settings;
 	private final SimplexNoise noise;
 
 	private final List<PathPoint> path = new ArrayList<>();
-	/** Points before this one are completely filled in. */
-	private int firstOpen;
-	/** Every block position the new terrain covers, whether it was already ground or not. */
-	private final LongOpenHashSet claimed = new LongOpenHashSet();
-	/** The blocks this grab has put down. */
-	private final LongOpenHashSet placed = new LongOpenHashSet();
-	private final LongArrayFIFOQueue waiting = new LongArrayFIFOQueue();
+	/** Every block this grab has put down that is still there. */
+	private final LongOpenHashSet owned = new LongOpenHashSet();
+	/** The part of those that still moves with the center. */
+	private final LongOpenHashSet carried = new LongOpenHashSet();
+	/** Positions of the terrain left behind that have no block yet. */
+	private final LongLinkedOpenHashSet unfilled = new LongLinkedOpenHashSet();
+	/** Everything the terrain left behind covers, whether it was already ground or not. */
+	private final LongOpenHashSet left = new LongOpenHashSet();
+	/** How many blocks the terrain left behind takes, not counting what was ground already. */
+	private int leftBlocks;
+	/** Blocks pulled out of the world that have not been put down yet. Empty again after nearly every tick. */
+	private final List<Ground.Taken> hand = new ArrayList<>();
+	/** Where blocks went in this tick, for the clients to show. */
+	private final List<GrabMovesPayload.Move> moves = new ArrayList<>();
 	/** Everything grabs have put down in this level, this one included. */
 	private final LongSet shaped;
 	private final Ground ground;
 
-	private double size;
+	/** How far the pull reaches. */
+	private double radius;
+	/** The volume of the shape around the center, which follows how many blocks there are to fill it. */
+	private double mass;
+	/** From 0, a ball around the center, to 1, a spike behind it. */
+	private double drawnOut;
 	private final double startDistance;
 	private double maxDistance;
 	private double distance;
@@ -111,19 +140,17 @@ final class Grab {
 	private double along;
 	/** Whether the tip follows the surface rather than being out in the air. */
 	private boolean riding = true;
-	private double airborne;
-	private double airLength;
-	private boolean spent;
+	private double pile = 1.0;
 	/** Blocks per second. */
 	private double speed;
 	private int settled;
 
-	Grab(ServerPlayer player, Vec3 hit, BlockPos block, double size, GrabSettings settings, LongSet shaped) {
+	Grab(ServerPlayer player, Vec3 hit, BlockPos block, double radius, GrabSettings settings, LongSet shaped) {
 		this.level = player.level();
 		this.player = player;
 		this.settings = settings;
 		this.noise = new SimplexNoise(RandomSource.create(block.asLong()));
-		this.size = size;
+		this.radius = radius;
 		this.shaped = shaped;
 		this.lastEye = player.getEyePosition();
 		this.lastDirection = player.getLookAngle();
@@ -132,9 +159,8 @@ final class Grab {
 		this.distance = startDistance;
 		this.aimedAt = lastEye.lerp(hit, 1.0 - 0.01 / Math.max(1.0, hit.distanceTo(lastEye))); // just in front of the block
 		this.tip = aimedAt;
-		this.ground = new Ground(level, player, claimed, shaped);
-		ground.moveTo(block, size + 1.0);
-		addPoint(BLUNT);
+		this.ground = new Ground(level, player, owned, left, shaped, shaped.contains(block.asLong()));
+		path.add(new PathPoint(tip, 0.0, pile));
 	}
 
 	ServerLevel level() {
@@ -156,14 +182,14 @@ final class Grab {
 	}
 
 	int placedBlocks() {
-		return placed.size();
+		return owned.size();
 	}
 
-	void setSize(double size) {
-		this.size = size;
+	void setRadius(double radius) {
+		this.radius = radius;
 	}
 
-	/** Moves the tip to where the player is aiming now and draws the terrain there. */
+	/** Moves the center to where the player is aiming now, dragging blocks along. */
 	void tick() {
 		ground.newTick();
 		age++;
@@ -174,12 +200,10 @@ final class Grab {
 		Vec3 target = eye.add(direction.scale(to));
 		double moved = target.distanceTo(aimedAt);
 		speed = moved * 20.0;
-		double sharpness = Mth.clampedMap(speed, BLUNT_SPEED, SHARP_SPEED, BLUNT, SHARP);
 		int firstNew = path.size();
-
 		int steps = Math.clamp((int) Math.ceil(moved / STEP), 1, MAX_STEPS);
 		boolean turnedAround = direction.dot(lastDirection) < -0.95; // no sensible way between
-		for (int i = 1; i <= steps && !spent; i++) {
+		for (int i = 1; i <= steps; i++) {
 			double t = (double) i / steps;
 			Vec3 between = turnedAround ? direction : lastDirection.lerp(direction, t).normalize();
 			double stepDistance = Mth.lerp(t, from, to);
@@ -189,39 +213,71 @@ final class Grab {
 				continue;
 			}
 			distance = stepDistance;
-			moveTip(at, sharpness);
+			moveTip(at);
 		}
 		lastEye = eye;
 		lastDirection = direction;
 		aimedAt = eye.add(direction.scale(distance));
 
 		push(firstNew);
-		fill();
-		place();
+		if (distance >= settings.reach && moved > STEP) {
+			// Sweeping around at full reach draws it out as much as the launch did.
+			drawnOut = 1.0;
+		} else if (distance < settings.reach) {
+			drawnOut = Mth.clamp((speed - GATHERING_SPEED) / (LAUNCH_SPEED - GATHERING_SPEED), 0.0, 1.0);
+		}
+		// Held still at the end of its reach it is done; otherwise it would grow a ball at the tip.
+		if (distance < settings.reach || moved > STEP) {
+			int most = Math.max(1, Math.min(settings.blocksPerTick / 3, (int) Math.max(8.0, PULL * radius * radius)));
+			gather(firstNew, most);
+		}
+		leaveBehind(firstNew, from < maxDistance);
+		shape();
+		show(false);
 	}
 
 	/** Keeps filling in what is left after letting go. Returns false once done. */
 	boolean settle() {
 		ground.newTick();
-		place();
-		if (!waiting.isEmpty() && ++settled < SETTLE_TICKS) {
+		shape();
+		show(false);
+		if ((!hand.isEmpty() || !unfilled.isEmpty()) && ++settled < SETTLE_TICKS) {
 			return true;
 		}
 		finish();
 		return false;
 	}
 
-	/** Puts back what could not be inside the terrain. Must be called once at the end, or it would be lost. */
+	/** Puts back what is not in the terrain yet. Must be called once at the end, or it would be lost. */
 	void finish() {
-		ground.putBackLoose(new LongArrayList(placed), occupied());
+		ground.newTick();
+		for (int i = 0; i < SETTLE_TICKS && !hand.isEmpty(); i++) {
+			shape();
+		}
+		ground.drop(hand, BlockPos.containing(tip).above());
+		hand.clear();
+		ground.putBackLoose(new LongArrayList(owned), occupied(), moves);
+		show(true);
+	}
+
+	/** Tells everyone near what moved, so they see the blocks on their way. */
+	private void show(boolean done) {
+		List<GrabMovesPayload.Lift> lifted = new ArrayList<>();
+		ground.newlyLifted().forEach(thing -> lifted.add(new GrabMovesPayload.Lift(thing.id(), thing.from(), thing.state())));
+		hand.forEach(block -> lifted.add(new GrabMovesPayload.Lift(block.id(), block.from(), block.state())));
+		GrabMovesPayload payload = new GrabMovesPayload(id, tip, (float) Math.cbrt(3.0 * mass / (4.0 * Math.PI)), List.copyOf(moves), lifted, done);
+		moves.clear();
+		for (ServerPlayer other : level.players()) {
+			if (other.distanceToSqr(tip) < SEEN_FROM * SEEN_FROM) {
+				ModNetworking.send(other, payload);
+			}
+		}
 	}
 
 	// --- the path ---------------------------------------------------------------------------------
 
 	private boolean isGroundAt(double x, int y, double z) {
-		BlockPos pos = BlockPos.containing(x, y, z);
-		BlockState state = level.getBlockState(pos);
-		return !placed.contains(pos.asLong()) && !Ground.isOpen(state) && !Ground.isLoose(level, state);
+		return ground.wasGround(BlockPos.containing(x, y, z));
 	}
 
 	/** The surface to follow at this column, starting from the height the tip is at. Infinite when there is none. */
@@ -242,9 +298,8 @@ final class Grab {
 		return y > bottom ? y : Double.NEGATIVE_INFINITY;
 	}
 
-	private void moveTip(Vec3 aim, double sharpness) {
+	private void moveTip(Vec3 aim) {
 		Vec3 to = aim;
-		boolean wasRiding = riding;
 		if (riding || isGroundAt(aim.x, Mth.floor(aim.y), aim.z)) {
 			double surface = surfaceAt(aim);
 			riding = surface > aim.y;
@@ -254,137 +309,238 @@ final class Grab {
 				to = new Vec3(aim.x, Math.min(surface, most), aim.z);
 			}
 		}
-		if (riding) {
-			airborne = 0.0;
-		} else if (wasRiding) {
-			airLength = Math.max(MIN_AIR_LENGTH, settings.reach - distance + 4.0);
-		}
 		// Climbing a cliff can be a long way in one step.
 		Vec3 start = tip;
 		double length = start.distanceTo(to);
 		int steps = Math.max(1, (int) Math.ceil(length / STEP));
-		for (int i = 1; i <= steps && !spent; i++) {
+		for (int i = 1; i <= steps; i++) {
 			tip = start.lerp(to, (double) i / steps);
 			along += length / steps;
-			if (!riding) {
-				airborne += length / steps;
-				spent = airborne >= airLength;
-			}
-			addPoint(sharpness);
-		}
-		if (riding) {
-			BlockPos below = BlockPos.containing(tip.x, tip.y - 0.5, tip.z);
-			if (Math.sqrt(below.distSqr(ground.center())) > Math.max(4.0, size)) {
-				ground.moveTo(below, size + 1.0); // fresh ground to draw from
+			pile = Mth.clamp(pile + (riding ? 1.0 : -1.0) * length / steps / PILE_CHANGE, 0.0, 1.0);
+			if (along - path.getLast().along() >= STEP - 1.0E-6) {
+				path.add(new PathPoint(tip, along, pile));
 			}
 		}
 	}
 
-	private void addPoint(double sharpness) {
-		double radius = riding ? size : Math.max(0.5, size * (1.0 - airborne / airLength));
-		if (path.isEmpty() || along - path.getLast().along >= Math.max(STEP, radius / 4.0) - 1.0E-6) {
-			path.add(new PathPoint(tip, along, radius, sharpness));
+	// --- the terrain ------------------------------------------------------------------------------
+
+	private double shedLength() {
+		return Math.max(SHED_LENGTH, radius * 1.5);
+	}
+
+	/** Pulls all along the way it moved in this tick, so that nothing is skipped when it is fast. */
+	private void gather(int firstNew, int most) {
+		int moved = path.size() - firstNew;
+		int pulls = Math.clamp((int) Math.ceil(moved * STEP / radius), 1, MAX_PULLS);
+		for (int i = 1; i <= pulls; i++) {
+			Vec3 at = i == pulls ? tip : path.get(firstNew + moved * i / pulls).at();
+			ground.pull(at, radius, riding, radius * KEEP, Math.max(1, most / pulls), hand);
 		}
 	}
 
-	// --- drawing it -------------------------------------------------------------------------------
-
-	/** Widens the terrain along the path as the tip gets further from each point. */
-	private void fill() {
-		for (int i = firstOpen; i < path.size(); i++) {
+	/** The part of the carried blocks that falls behind as the center moves on becomes terrain that stays. */
+	private void leaveBehind(int firstNew, boolean flying) {
+		double supply = carried.size() + hand.size() - unfilled.size();
+		double moved = 0.0; // since the last ball
+		for (int i = firstNew; i < path.size(); i++) {
 			PathPoint point = path.get(i);
-			double radius = Math.min(point.radius, 0.5 + (along - point.along) * point.sharpness);
-			boolean done = radius >= point.radius;
-			if (point.filled < 0.0 || done || radius - point.filled >= 0.25) {
-				fill(point, radius);
+			moved += i > 0 ? point.along() - path.get(i - 1).along() : STEP;
+			int before = leftBlocks;
+			leave(BlockPos.containing(point.at()).asLong()); // keeps even the thinnest terrain in one piece
+			double rate = 1.0 / shedLength();
+			double kept = 0.0;
+			if (flying) {
+				// Once launched it keeps enough back to reach all the way out, and runs out like a cone's point.
+				double remaining = Math.max(STEP, along - point.along() + maxDistance - distance);
+				kept = drawnOut * remaining;
+				rate += drawnOut * Math.max(0.0, 3.0 / remaining - rate);
 			}
-			if (done && i == firstOpen) {
-				firstOpen++;
+			double shed = Math.max(0.0, supply - kept) * (1.0 - Math.exp(-moved * rate));
+			double thickness = Math.sqrt(shed / moved / Math.PI);
+			if (moved >= thickness / 4.0 || i == path.size() - 1) {
+				if (thickness > 0.5) {
+					ball(point.middle(thickness), thickness, point.pile(), (packed, inside) -> leave(packed));
+				}
+				moved = 0.0;
 			}
+			int used = leftBlocks - before;
+			supply -= used;
+			mass = Math.max(0.0, mass - used);
 		}
 	}
 
-	private void fill(PathPoint point, double radius) {
-		double before = point.filled;
-		if (radius <= before) {
+	private void leave(long packed) {
+		if (!left.add(packed)) {
 			return;
 		}
-		point.filled = radius;
-		claim(BlockPos.containing(point.at)); // keeps even the thinnest terrain in one piece
-		if (radius <= 0.5) {
+		if (carried.remove(packed)) {
+			leftBlocks++;
+		} else if (!owned.contains(packed) && Ground.isOpen(level.getBlockState(BlockPos.of(packed)))) {
+			unfilled.add(packed);
+			leftBlocks++;
+		}
+	}
+
+	private interface CellConsumer {
+		/** @param inside 0 in the middle, 1 at the edge */
+		void accept(long packed, double inside);
+	}
+
+	/** @param pile above 0, it reaches further down, to stand on the ground under it */
+	private void ball(Vec3 at, double size, double pile, CellConsumer cells) {
+		if (size <= 0.5) {
+			cells.accept(BlockPos.containing(at).asLong(), 0.0);
 			return;
 		}
-		boolean rough = point.radius >= ROUGH_RADIUS;
-		double most = rough ? radius * (1.0 + ROUGHNESS) : radius;
-		double inner = Math.max(0.0, before * (rough ? 1.0 - ROUGHNESS : 1.0) - 1.0);
-		double scale = 1.0 / point.radius;
-		Vec3 at = point.at;
-		for (int y = Mth.floor(at.y - most); y <= Mth.floor(at.y + most); y++) {
+		boolean rough = size >= ROUGH_RADIUS;
+		double most = rough ? size * (1.0 + ROUGHNESS) : size;
+		double down = 1.0 + pile;
+		for (int y = Mth.floor(at.y - most * down); y <= Mth.floor(at.y + most); y++) {
 			double dy = y + 0.5 - at.y;
+			if (dy < 0.0) {
+				dy /= down;
+			}
 			for (int x = Mth.floor(at.x - most); x <= Mth.floor(at.x + most); x++) {
 				double dx = x + 0.5 - at.x;
 				for (int z = Mth.floor(at.z - most); z <= Mth.floor(at.z + most); z++) {
 					double dz = z + 0.5 - at.z;
 					double sqr = dx * dx + dy * dy + dz * dz;
-					if (sqr > most * most || sqr < inner * inner) {
+					if (sqr > most * most) {
 						continue;
 					}
-					double edge = rough ? radius * (1.0 + ROUGHNESS * noise.getValue(x * scale, y * scale, z * scale)) : radius;
+					// The unevenness only matters near the edge.
+					double edge = rough && sqr > size * size * (1.0 - ROUGHNESS) * (1.0 - ROUGHNESS) ? size * (1.0 + ROUGHNESS * noise.getValue(x / ROUGH_SCALE, y / ROUGH_SCALE, z / ROUGH_SCALE)) : size;
 					if (sqr <= edge * edge) {
-						claim(new BlockPos(x, y, z));
+						cells.accept(BlockPos.asLong(x, y, z), Math.sqrt(sqr) / edge);
 					}
 				}
 			}
 		}
 	}
 
-	private void claim(BlockPos pos) {
-		if (!level.isOutsideBuildHeight(pos) && claimed.add(pos.asLong())) {
-			waiting.enqueue(pos.asLong());
+	/** Where the carried mass belongs now, from the middle outward. */
+	private Long2DoubleOpenHashMap carriedShape() {
+		Long2DoubleOpenHashMap shape = new Long2DoubleOpenHashMap();
+		CellConsumer add = (packed, inside) -> {
+			if (!shape.containsKey(packed) || shape.get(packed) > inside) {
+				shape.put(packed, inside);
+			}
+		};
+		// Part of the shape is ground or terrain that is there already, but that must not make it grow without end.
+		mass = Math.min(mass, 2.0 * (carried.size() + hand.size()) + 8.0);
+		if (mass < 1.0) {
+			return shape;
 		}
-	}
-
-	/** Moves ground into the next waiting positions, up to the limit for one tick. */
-	private void place() {
-		if (waiting.isEmpty()) {
-			return;
+		// A spike needs a path to lie along; what does not fit on it yet stays a ball.
+		double spike = mass * drawnOut;
+		double widest = Math.cbrt(3.0 * spike / (2.0 * Math.PI * SHARPNESS * SHARPNESS));
+		if (widest > along) {
+			spike *= along / widest;
+			widest = along;
 		}
-		LongArrayList batch = new LongArrayList();
-		LongArrayList blocked = new LongArrayList();
-		LongOpenHashSet occupied = occupied();
-		while (!waiting.isEmpty() && batch.size() < settings.blocksPerTick) {
-			long packed = waiting.dequeueLong();
-			BlockPos pos = BlockPos.of(packed);
-			if (occupied.contains(packed)) {
-				blocked.add(packed);
-			} else if (ground.isLoaded(pos.getX(), pos.getZ()) && level.mayInteract(player, pos)) {
-				BlockState state = level.getBlockState(pos);
-				if (Ground.isLoose(level, state)) {
-					ground.lift(pos, state);
-					state = level.getBlockState(pos);
-				}
-				if (Ground.isOpen(state)) {
-					batch.add(packed);
-				}
+		double ball = Math.cbrt(3.0 * (mass - spike) / (4.0 * Math.PI));
+		if (ball > 0.5) {
+			ball(new PathPoint(tip, along, pile).middle(ball), ball, pile, add);
+		}
+		double last = Double.NEGATIVE_INFINITY;
+		for (int i = path.size() - 1; i >= 0; i--) {
+			PathPoint point = path.get(i);
+			double behind = along - point.along();
+			if (widest <= 0.0 || behind > 2.0 * widest) {
+				break;
+			}
+			double size = SHARPNESS * (behind <= widest ? behind : 2.0 * widest - behind);
+			if (Math.abs(point.along() - last) >= Math.max(STEP, size / 3.0)) {
+				last = point.along();
+				ball(point.middle(size), Math.max(0.5, size), point.pile(), add);
 			}
 		}
-		List<Ground.Taken> taken = new ArrayList<>(ground.take(batch.size()));
-		if (taken.size() < batch.size()) {
-			waiting.clear(); // no ground left to draw from
-			blocked.clear();
-			spent = true;
-		}
-		blocked.forEach(waiting::enqueue);
+		return shape;
+	}
 
-		// What was on top goes on top again: grass over dirt over stone.
-		LongArrayList positions = new LongArrayList(batch.subList(0, taken.size()));
+	private boolean canFill(long packed, LongSet occupied) {
+		BlockPos pos = BlockPos.of(packed);
+		if (owned.contains(packed) || occupied.contains(packed) || level.isOutsideBuildHeight(pos)
+				|| !ground.isLoaded(pos.getX(), pos.getZ()) || !level.mayInteract(player, pos)) {
+			return false;
+		}
+		BlockState state = level.getBlockState(pos);
+		return Ground.isOpen(state) || Ground.isLoose(level, state);
+	}
+
+	/** Moves blocks to where the terrain is now: first what is left behind, then the mass around the center. */
+	private void shape() {
+		LongOpenHashSet occupied = occupied();
+		LongArrayList fill = new LongArrayList();
+		for (LongIterator it = unfilled.iterator(); it.hasNext() && fill.size() < settings.blocksPerTick; ) {
+			long packed = it.nextLong();
+			if (canFill(packed, occupied)) {
+				fill.add(packed);
+			} else if (!occupied.contains(packed)) {
+				it.remove(); // already ground, or out of the world
+			}
+		}
+		Long2DoubleOpenHashMap shape = carriedShape();
+		LongArrayList around = new LongArrayList();
+		for (long packed : shape.keySet()) {
+			if (!left.contains(packed) && canFill(packed, occupied)) {
+				around.add(packed);
+			}
+		}
+		around.sort((a, b) -> Double.compare(shape.get(a), shape.get(b)));
+		fill.addAll(around);
+		int wanted = fill.size();
+		int most = Math.min(wanted, settings.blocksPerTick);
+
+		// All of what the mass has moved away from goes along with it, the furthest first.
+		LongArrayList behind = new LongArrayList();
+		for (long packed : carried) {
+			if (!shape.containsKey(packed)) {
+				behind.add(packed);
+			}
+		}
+		if (behind.size() > settings.blocksPerTick - hand.size()) {
+			behind.sort((a, b) -> Double.compare(BlockPos.of(b).distToCenterSqr(tip), BlockPos.of(a).distToCenterSqr(tip)));
+		}
+		for (int i = 0; i < behind.size() && hand.size() < settings.blocksPerTick; i++) {
+			long packed = behind.getLong(i);
+			carried.remove(packed);
+			owned.remove(packed);
+			shaped.remove(packed);
+			Ground.Taken taken = ground.takeBack(BlockPos.of(packed));
+			if (taken != null) {
+				hand.add(taken);
+			}
+		}
+
+		// The shape grows while there are blocks to spare, and shrinks when there are too few to fill it.
+		if (hand.size() > wanted) {
+			mass += hand.size() - wanted;
+		} else if (wanted <= settings.blocksPerTick) {
+			mass = Math.max(0.0, mass - (wanted - hand.size()));
+		}
+
+		int count = Math.min(most, hand.size());
+		LongArrayList positions = new LongArrayList(fill.subList(0, count));
 		positions.sort((a, b) -> Integer.compare(BlockPos.getY(b), BlockPos.getY(a)));
-		taken.sort(Comparator.comparingInt(Ground.Taken::depth));
-		for (int i = 0; i < taken.size(); i++) {
-			BlockPos pos = BlockPos.of(positions.getLong(i));
-			ground.put(pos, taken.get(i).state(), taken.get(i).data());
-			placed.add(positions.getLong(i));
-			shaped.add(positions.getLong(i));
+		List<Ground.Taken> blocks = new ArrayList<>(hand.subList(0, count));
+		hand.subList(0, count).clear();
+		blocks.sort(Comparator.comparingInt(Ground.Taken::layer));
+		for (int i = 0; i < count; i++) {
+			long packed = positions.getLong(i);
+			BlockPos pos = BlockPos.of(packed);
+			BlockState there = level.getBlockState(pos);
+			if (Ground.isLoose(level, there)) {
+				ground.lift(pos, there);
+			}
+			ground.put(pos, blocks.get(i).state(), blocks.get(i).data());
+			moves.add(new GrabMovesPayload.Move(blocks.get(i).id(), blocks.get(i).from(), pos, blocks.get(i).state()));
+			owned.add(packed);
+			shaped.add(packed);
+			if (!unfilled.remove(packed)) {
+				carried.add(packed);
+			}
 		}
 	}
 
@@ -409,19 +565,18 @@ final class Grab {
 			return;
 		}
 		List<PathPoint> points = path.subList(firstNew, path.size());
-		AABB area = new AABB(points.getFirst().at, points.getFirst().at);
-		double widest = 0.0;
+		AABB area = new AABB(points.getFirst().at(), points.getFirst().at());
 		for (PathPoint point : points) {
-			area = area.minmax(new AABB(point.at, point.at));
-			widest = Math.max(widest, point.radius);
+			area = area.minmax(new AABB(point.at(), point.at()));
 		}
-		Vec3 before = firstNew > 0 ? path.get(firstNew - 1).at : points.getFirst().at;
-		Vec3 motion = points.getLast().at.subtract(before).normalize();
+		double widest = Math.max(1.0, Math.cbrt(3.0 * mass / (4.0 * Math.PI)));
+		Vec3 before = firstNew > 0 ? path.get(firstNew - 1).at() : points.getFirst().at();
+		Vec3 motion = points.getLast().at().subtract(before).normalize();
 		float damage = (float) Math.min(settings.maxDamage, (speed - settings.safeSpeed) * settings.damagePerSpeed);
 		DamageSource source = level.damageSources().source(DAMAGE, player);
 		for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area.inflate(widest + 1.0), this::canPush)) {
 			AABB box = entity.getBoundingBox();
-			if (points.stream().noneMatch(point -> box.distanceToSqr(point.at) <= Mth.square(point.radius + 0.5))) {
+			if (points.stream().noneMatch(point -> box.distanceToSqr(point.at()) <= Mth.square(widest + 0.5))) {
 				continue;
 			}
 			if (damage > 0.0F) {
@@ -445,9 +600,10 @@ final class Grab {
 		return !(entity instanceof Player other) || player.canHarmPlayer(other);
 	}
 
-	/** Something the terrain is made of here, for particles. */
+	/** Something the terrain is made of here, for particles. Air when there is nothing. */
 	BlockState material() {
-		BlockState state = level.getBlockState(BlockPos.containing(tip));
-		return Ground.isOpen(state) ? level.getBlockState(ground.center()) : state;
+		BlockPos center = BlockPos.containing(tip);
+		BlockState state = level.getBlockState(center);
+		return Ground.isOpen(state) ? level.getBlockState(center.below()) : state;
 	}
 }

@@ -1,9 +1,11 @@
 package dev.g1ee.hearthandheritage.worldheart;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,8 +15,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
@@ -35,6 +39,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -43,99 +48,96 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The real matter a grab is made of. {@link #take} digs blocks out of the surface around the place the
- * terrain was grabbed, as a wide shallow bowl, so nothing is ever created from nothing. Everything moves,
- * builds, trees and chests included, except the {@code world_heart_immovable} tag: bedrock and the inside
- * of portals. Blocks keep their state and their block entity data.
+ * The world's blocks as a grab sees them. {@link #pull} drags the blocks around the center of gravity out
+ * of the world, so nothing is ever created from nothing. Everything moves, builds, trees and chests
+ * included, except the {@code world_heart_immovable} tag: bedrock and the inside of portals. Blocks keep
+ * their state and their block entity data.
  */
 final class Ground {
 	static final TagKey<Block> IMMOVABLE = TagKey.create(Registries.BLOCK, HearthAndHeritage.id("world_heart_immovable"));
 
-	private static final int BOWL_RADIUS = 56;
-	private static final int BOWL_DEPTH = 14;
-	/** The bowl widens this many blocks for each block it deepens. */
-	private static final int BOWL_SLOPE = 4;
-	private static final int BURIED_RADIUS = 24;
-	/** How far above or below the grabbed point a column's surface may be. */
-	private static final int SURFACE_RANGE = 32;
+	static final int MAX_RADIUS = 32;
+	/** Along the surface, the hollow the pull leaves widens this many blocks for each block it deepens. */
+	private static final double HOLLOW_SLOPE = 2.0;
 	private static final double FOOTING_SQR = 2.5 * 2.5;
 	/** Random spots tried for each thing that has to go on the outside. */
 	private static final int PLACE_TRIES = 48;
 	private static final Direction[] SIDES = {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN};
-	private static final int NO_SURFACE = Integer.MIN_VALUE;
-
-	/** Block columns and depths around the center in the order they are dug: near and shallow first. */
-	private static final int[] BOWL = bowl();
-	private static final int[] BURIED = buried();
+	/** Block columns around the center and how many blocks to take from each, in order: near and shallow first. */
+	private static final int[] PULL_ORDER = pullOrder();
 
 	/**
 	 * A block on its way into the new terrain.
 	 *
-	 * @param data  its block entity's data (contents, text and so on), if it has one
-	 * @param depth how far below the surface it was, which decides where in the new terrain it goes;
-	 *              blocks with data come first, so chests end up on top where they can be found
+	 * @param id   its number in this grab, for showing it on its way
+	 * @param from where it was taken from
+	 * @param data its block entity's data (contents, text and so on), if it has one
 	 */
-	record Taken(BlockState state, @Nullable CompoundTag data, int depth) {
+	record Taken(int id, BlockPos from, BlockState state, @Nullable CompoundTag data) {
+		/**
+		 * What goes on top, lowest first: blocks with data, so chests can be found, then what grows on
+		 * the surface, then soil, then stone.
+		 */
+		int layer() {
+			if (data != null) {
+				return 0;
+			}
+			if (state.is(BlockTags.GRASS_BLOCKS) || state.is(BlockTags.NYLIUM) || state.is(BlockTags.LEAVES)) {
+				return 1;
+			}
+			return state.is(BlockTags.MINEABLE_WITH_PICKAXE) ? 3 : 2;
+		}
 	}
 
 	/** A torch, sign or the like that was lifted off, to be put back on the new terrain. */
-	record Loose(BlockState state, @Nullable CompoundTag data, BlockPos from) {
+	record Loose(int id, BlockState state, @Nullable CompoundTag data, BlockPos from) {
 	}
 
 	private final ServerLevel level;
 	private final ServerPlayer player;
 	/** Blocks that belong to the new terrain, which must not be dug up to build the rest of it. */
-	private final LongSet claimed;
-	/** Terrain from earlier grabs. It is only dug up again once there is no other ground in reach. */
+	private final LongSet owned;
+	/** All the terrain that stays covers, with the old ground it stands on. */
+	private final LongSet left;
+	/** Terrain from earlier grabs. It stays, unless it is what was grabbed. */
 	private final LongSet shaped;
 	private final Long2BooleanOpenHashMap loadedChunks = new Long2BooleanOpenHashMap();
 	private final List<Loose> loose = new ArrayList<>();
+	/** How many of those {@link #newlyLifted} has returned. */
+	private int reported;
+	private int lastId;
+	private final boolean pullShaped;
+	/** Where blocks were taken from. The surface the center follows is the one from before. */
+	private final LongOpenHashSet hollowed = new LongOpenHashSet();
 	/** Per column, the height to dig at next. */
-	private final Long2IntOpenHashMap surfaces = new Long2IntOpenHashMap();
-	private BlockPos center = BlockPos.ZERO;
-	private double keep;
-	private int bowlIndex;
-	private boolean digShaped;
-	private int buriedIndex;
+	private final Long2IntOpenHashMap digAt = new Long2IntOpenHashMap();
 
-	Ground(ServerLevel level, ServerPlayer player, LongSet claimed, LongSet shaped) {
+	/** @param pullShaped whether terrain from earlier grabs is pulled along too */
+	Ground(ServerLevel level, ServerPlayer player, LongSet owned, LongSet left, LongSet shaped, boolean pullShaped) {
 		this.level = level;
 		this.player = player;
-		this.claimed = claimed;
+		this.owned = owned;
+		this.left = left;
 		this.shaped = shaped;
+		this.pullShaped = pullShaped;
 	}
 
 	private static int pack(int x, int y, int z) {
 		return (x + 64) << 16 | (y + 64) << 8 | (z + 64);
 	}
 
-	private static int[] sorted(List<int[]> entries) {
-		entries.sort((a, b) -> Integer.compare(a[0], b[0]));
-		return entries.stream().mapToInt(entry -> entry[1]).toArray();
-	}
-
-	private static int[] bowl() {
+	private static int[] pullOrder() {
 		List<int[]> entries = new ArrayList<>();
-		for (int x = -BOWL_RADIUS; x <= BOWL_RADIUS; x++) {
-			for (int z = -BOWL_RADIUS; z <= BOWL_RADIUS; z++) {
+		for (int x = -MAX_RADIUS; x <= MAX_RADIUS; x++) {
+			for (int z = -MAX_RADIUS; z <= MAX_RADIUS; z++) {
 				double across = Math.sqrt(x * x + z * z);
-				for (int depth = 0; depth < BOWL_DEPTH && across + depth * BOWL_SLOPE <= BOWL_RADIUS; depth++) {
-					entries.add(new int[]{(int) (16 * (across + depth * BOWL_SLOPE)), pack(x, depth, z)});
+				for (int depth = 0; across + depth <= MAX_RADIUS; depth++) {
+					entries.add(new int[]{(int) (16 * (across + depth)), pack(x, 0, z)});
 				}
 			}
 		}
-		return sorted(entries);
-	}
-
-	private static int[] buried() {
-		List<int[]> entries = new ArrayList<>();
-		for (BlockPos pos : BlockPos.betweenClosed(-BURIED_RADIUS, -BURIED_RADIUS, -BURIED_RADIUS, BURIED_RADIUS, BURIED_RADIUS, BURIED_RADIUS)) {
-			int sqr = pos.getX() * pos.getX() + pos.getY() * pos.getY() + pos.getZ() * pos.getZ();
-			if (sqr <= BURIED_RADIUS * BURIED_RADIUS) {
-				entries.add(new int[]{sqr, pack(pos.getX(), pos.getY(), pos.getZ())});
-			}
-		}
-		return sorted(entries);
+		entries.sort((a, b) -> Integer.compare(a[0], b[0]));
+		return entries.stream().mapToInt(entry -> entry[1]).toArray();
 	}
 
 	// --- block rules ------------------------------------------------------------------------------
@@ -220,83 +222,37 @@ final class Ground {
 	// --- digging ----------------------------------------------------------------------------------
 
 	/**
-	 * Digs around this point from now on.
+	 * Drags blocks within the radius of the center out of the world, the topmost of each column first.
 	 *
-	 * @param keep radius around it that is left standing, for the new terrain to rest on
+	 * @param onSurface whether the center moves along the ground. It then leaves a hollow with sloping
+	 *                  sides, and what is right under it for the terrain to rest on
+	 * @param keep      how far around the center that is
 	 */
-	void moveTo(BlockPos center, double keep) {
-		this.center = center;
-		this.keep = keep;
-		surfaces.clear();
-		bowlIndex = 0;
-		digShaped = false;
-		buriedIndex = 0;
-	}
-
-	BlockPos center() {
-		return center;
-	}
-
-	/** Digs up to this many blocks out of the world. Returns fewer when there is no more ground in reach. */
-	List<Taken> take(int count) {
-		List<Taken> taken = new ArrayList<>(count);
+	void pull(Vec3 center, double radius, boolean onSurface, double keep, int count, List<Taken> into) {
+		digAt.clear();
+		int wanted = into.size() + count;
+		int centerX = Mth.floor(center.x);
+		int centerZ = Mth.floor(center.z);
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-		while (taken.size() < count) {
-			if (bowlIndex >= BOWL.length) {
-				if (digShaped) {
-					break;
-				}
-				digShaped = true;
-				bowlIndex = 0;
-				surfaces.clear();
+		for (int packed : PULL_ORDER) {
+			if (into.size() >= wanted) {
+				return;
 			}
-			int packed = BOWL[bowlIndex++];
 			int dx = (packed >> 16) - 64;
-			int depth = (packed >> 8 & 0xFF) - 64;
 			int dz = (packed & 0xFF) - 64;
-			int x = center.getX() + dx;
-			int z = center.getZ() + dz;
-			if (dx * dx + dz * dz <= keep * keep || !isLoaded(x, z)) {
+			double across = Math.sqrt(dx * dx + dz * dz);
+			if (across > radius || onSurface && across < keep || !isLoaded(centerX + dx, centerZ + dz)) {
 				continue;
 			}
-			digColumn(pos, x, z, depth, taken);
+			double half = Math.sqrt(radius * radius - across * across);
+			double down = onSurface ? Math.min(half, (radius - across) / HOLLOW_SLOPE + 1.0) : half;
+			digColumn(pos, centerX + dx, centerZ + dz, Mth.floor(center.y + half), Mth.floor(center.y - down), into);
 		}
-		// A ceiling, or a place with no open ground around: hollow it out from inside instead.
-		while (taken.size() < count && buriedIndex < BURIED.length) {
-			int packed = BURIED[buriedIndex++];
-			int dx = (packed >> 16) - 64;
-			int dy = (packed >> 8 & 0xFF) - 64;
-			int dz = (packed & 0xFF) - 64;
-			pos.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
-			if (dx * dx + dy * dy + dz * dz > (keep + 1) * (keep + 1) && isLoaded(pos.getX(), pos.getZ())) {
-				BlockState state = level.getBlockState(pos);
-				if (!isOpen(state) && !isLoose(level, state) && !isNewTerrain(pos) && mayDig(pos, state)) {
-					remove(pos.immutable(), state, BOWL_DEPTH, taken);
-				}
-			}
-		}
-		return taken;
 	}
 
-	/** Where to start digging in this column: at the very top, or in a cave, at the ground near the center's height. */
-	private int findSurface(BlockPos.MutableBlockPos pos, int x, int z) {
-		int limit = center.getY() + SURFACE_RANGE;
-		int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
-		if (top <= limit) {
-			return top;
-		}
-		int y = center.getY();
-		while (!isOpen(level.getBlockState(pos.set(x, y, z)))) {
-			if (++y > limit) {
-				return NO_SURFACE;
-			}
-		}
-		return y;
-	}
-
-	private boolean isNewTerrain(BlockPos pos) {
+	private boolean isOwnTerrain(BlockPos pos) {
 		long packed = pos.asLong();
-		return claimed.contains(packed) || !digShaped && shaped.contains(packed);
+		return owned.contains(packed) || left.contains(packed) || !pullShaped && shaped.contains(packed);
 	}
 
 	private boolean mayDig(BlockPos pos, BlockState state) {
@@ -305,32 +261,47 @@ final class Ground {
 		return !isImmovable(state) && x * x + z * z >= FOOTING_SQR && level.mayInteract(player, pos);
 	}
 
-	/** Takes the topmost block of this column, so nothing is left hanging over a hole. */
-	private void digColumn(BlockPos.MutableBlockPos pos, int x, int z, int depth, List<Taken> taken) {
+	/** Takes the topmost block of this column between two heights. */
+	private void digColumn(BlockPos.MutableBlockPos pos, int x, int z, int top, int bottom, List<Taken> into) {
 		long column = ChunkPos.pack(x, z);
-		int y = surfaces.containsKey(column) ? surfaces.get(column) : findSurface(pos, x, z);
+		int y = digAt.getOrDefault(column, Math.min(top, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1));
 		boolean holdsTerrain = false;
-		int bottom = Math.max(level.getMinY(), center.getY() - SURFACE_RANGE);
-		for (; y != NO_SURFACE && y >= bottom; y--) {
+		for (; y >= bottom; y--) {
 			BlockState state = level.getBlockState(pos.set(x, y, z));
 			if (isOpen(state)) {
 				if (state.getFluidState().is(FluidTags.LAVA)) {
 					break; // do not open the bottom of a lava lake
 				}
 				holdsTerrain = false;
-			} else if (isNewTerrain(pos)) {
+			} else if (isOwnTerrain(pos)) {
 				holdsTerrain = true;
 			} else if (holdsTerrain || !mayDig(pos, state)) {
 				break;
 			} else if (isLoose(level, state)) {
 				lift(pos.immutable(), state);
 			} else {
-				surfaces.put(column, y - 1);
-				remove(pos.immutable(), state, depth, taken);
+				digAt.put(column, y - 1);
+				hollowed.add(pos.asLong());
+				into.add(remove(pos.immutable(), state));
 				return;
 			}
 		}
-		surfaces.put(column, NO_SURFACE);
+		digAt.put(column, Integer.MIN_VALUE);
+	}
+
+	/** Takes a block of the new terrain back out so it can go somewhere else, or null if it is no longer there. */
+	@Nullable Taken takeBack(BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return isOpen(state) || isImmovable(state) || isLoose(level, state) ? null : remove(pos, state);
+	}
+
+	/** Whether this was solid before the grab. */
+	boolean wasGround(BlockPos pos) {
+		if (hollowed.contains(pos.asLong())) {
+			return true;
+		}
+		BlockState state = level.getBlockState(pos);
+		return !owned.contains(pos.asLong()) && !isOpen(state) && !isLoose(level, state);
 	}
 
 	private @Nullable CompoundTag dataAt(BlockPos pos) {
@@ -338,7 +309,7 @@ final class Ground {
 		return entity == null ? null : entity.saveWithFullMetadata(level.registryAccess());
 	}
 
-	private void remove(BlockPos pos, BlockState state, int depth, List<Taken> taken) {
+	private Taken remove(BlockPos pos, BlockState state) {
 		CompoundTag data = dataAt(pos);
 		BlockPos above = pos.above();
 		BlockState aboveState = level.getBlockState(above);
@@ -349,7 +320,7 @@ final class Ground {
 		// Under water, water takes its place right away rather than having to flow in.
 		boolean flooded = fluid.is(FluidTags.WATER) && fluid.isSource() || state.getFluidState().is(FluidTags.WATER);
 		clear(pos, state, (flooded ? Blocks.WATER : Blocks.AIR).defaultBlockState());
-		taken.add(new Taken(moved(state), data, data == null ? depth : -1));
+		return new Taken(++lastId, pos, moved(state), data);
 	}
 
 	/** Takes a block away without spilling its contents, after lifting off everything that hung on it. */
@@ -376,7 +347,7 @@ final class Ground {
 			level.destroyBlock(pos, true, player);
 			return;
 		}
-		loose.add(new Loose(moved(state), dataAt(pos), pos));
+		loose.add(new Loose(++lastId, moved(state), dataAt(pos), pos));
 		clear(pos, state, state.getFluidState().createLegacyBlock());
 	}
 
@@ -401,8 +372,19 @@ final class Ground {
 		}
 	}
 
-	/** Puts everything that was lifted off onto the outside of the new terrain. What finds no place drops as an item. */
-	void putBackLoose(LongList terrain, LongSet occupied) {
+	/** What was lifted off since this was last asked. */
+	List<Loose> newlyLifted() {
+		List<Loose> lifted = List.copyOf(loose.subList(reported, loose.size()));
+		reported = loose.size();
+		return lifted;
+	}
+
+	/**
+	 * Puts everything that was lifted off onto the outside of the new terrain. What finds no place drops as an item.
+	 *
+	 * @param moves gets where everything went
+	 */
+	void putBackLoose(LongList terrain, LongSet occupied, List<GrabMovesPayload.Move> moves) {
 		newTick();
 		RandomSource random = level.getRandom();
 		for (Loose thing : loose) {
@@ -411,6 +393,7 @@ final class Ground {
 				BlockPos on = BlockPos.of(terrain.getLong(random.nextInt(terrain.size())));
 				for (Direction direction : SIDES) {
 					if (putOn(on.relative(direction), thing, occupied)) {
+						moves.add(new GrabMovesPayload.Move(thing.id(), thing.from(), on.relative(direction), thing.state()));
 						done = true;
 						break;
 					}
@@ -421,6 +404,7 @@ final class Ground {
 			}
 		}
 		loose.clear();
+		reported = 0;
 	}
 
 	private boolean putOn(BlockPos pos, Loose thing, LongSet occupied) {
@@ -446,6 +430,11 @@ final class Ground {
 			}
 		}
 		return false;
+	}
+
+	/** Drops blocks that found no place at all. */
+	void drop(List<Taken> blocks, BlockPos at) {
+		blocks.forEach(block -> drop(new Loose(block.id(), block.state(), block.data(), at)));
 	}
 
 	/** Drops it as an item, which keeps its data too. */

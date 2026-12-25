@@ -17,15 +17,15 @@ public final class GrabSettings {
 	public double acceleration = 1.865;
 	/** How far away the ground can be when it is first grabbed. */
 	public double grabRange = 64.0;
-	/** The largest size scrolling reaches, as a radius in blocks. */
-	public double maxRadius = 16.0;
+	/** The furthest the pull can be scrolled to reach, in blocks. */
+	public double maxPullRadius = 32.0;
 	/** Terrain moving slower than this many blocks per second hurts nothing. */
 	public double safeSpeed = 10.0;
 	/** Damage for each block per second above the safe speed. */
 	public double damagePerSpeed = 0.25;
 	public double maxDamage = 40.0;
 	/** Blocks moved per tick at most. Lower it if big grabs make the game stutter; they then take longer to fill in. */
-	public int blocksPerTick = 3000;
+	public int blocksPerTick = 1200;
 
 	/** Blocks moved out after this many seconds of holding. */
 	public double distance(double seconds) {
@@ -46,8 +46,8 @@ public final class GrabSettings {
 		if (!(grabRange >= 4.0 && grabRange <= reach)) {
 			return "grabRange must be from 4 to reach";
 		}
-		if (!(maxRadius >= 0.5 && maxRadius <= 24.0)) {
-			return "maxRadius must be from 0.5 to 24";
+		if (!(maxPullRadius >= 1.0 && maxPullRadius <= Ground.MAX_RADIUS)) {
+			return "maxPullRadius must be from 1 to " + Ground.MAX_RADIUS;
 		}
 		if (!(safeSpeed >= 0.0 && damagePerSpeed >= 0.0 && maxDamage >= 0.0)) {
 			return "safeSpeed, damagePerSpeed and maxDamage must not be negative";
