@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A client that crashes can hang instead of ending.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -20,6 +22,10 @@ jobs:
         run: ./gradlew runGameTest
       - name: Client GameTests with Create Fly
         run: xvfb-run -a ./gradlew runClientGameTest -PwithCreate
+        env:
+          # Create's renderer asks for this much, and Mesa's software renderer can crash when it has to make do with less.
+          MESA_GL_VERSION_OVERRIDE: "4.6"
+          MESA_GLSL_VERSION_OVERRIDE: "460"
       - name: Client GameTests
         run: xvfb-run -a ./gradlew runClientGameTest
       - uses: actions/upload-artifact@v4

@@ -4,12 +4,15 @@ import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.core.Vec3i;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jspecify.annotations.Nullable;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -18,22 +21,58 @@ import java.util.function.Supplier;
  */
 public final class FrozenVisuals {
 	private static final Map<Entity, EntityRenderState> ENTITIES = new IdentityHashMap<>();
+	/** How far into a tick each of them stopped. */
+	private static final Map<Entity, Float> STOPPED = new IdentityHashMap<>();
 	private static final Map<BlockEntity, BlockEntityRenderState> BLOCK_ENTITIES = new IdentityHashMap<>();
+	private static boolean keeping;
 
 	private FrozenVisuals() {
 	}
 
-	public static EntityRenderState entity(Entity entity, Supplier<EntityRenderState> extract) {
+	/** Whether what is being worked out now will be drawn again in later frames. */
+	public static boolean isKeeping() {
+		return keeping;
+	}
+
+	private static <S> S keep(Supplier<S> extract) {
+		boolean before = keeping;
+		keeping = true;
+		try {
+			return extract.get();
+		} finally {
+			keeping = before;
+		}
+	}
+
+	/** @param extract works out how it looks, that far into the tick */
+	public static EntityRenderState entity(Entity entity, float partialTick, Function<Float, EntityRenderState> extract) {
 		if (!TimeFreeze.isFrozen(entity)) {
 			ENTITIES.remove(entity);
-			return extract.get();
+			STOPPED.remove(entity);
+			return extract.apply(partialTick);
 		}
 		EntityRenderState state = ENTITIES.get(entity);
 		if (state == null) {
-			state = extract.get();
+			float stopped = STOPPED.computeIfAbsent(entity, key -> partialTick);
+			state = keep(() -> extract.apply(stopped));
 			ENTITIES.put(entity, state);
 		}
 		return state;
+	}
+
+	/** These have changed while time stands still. They are drawn anew, at the same moment. */
+	public static void changed(Predicate<Entity> which) {
+		ENTITIES.keySet().removeIf(which);
+	}
+
+	/** An entity is somewhere else now, but still looks the same. */
+	static void move(Entity entity, Vec3i step) {
+		EntityRenderState state = ENTITIES.get(entity);
+		if (state != null) {
+			state.x += step.getX();
+			state.y += step.getY();
+			state.z += step.getZ();
+		}
 	}
 
 	@SuppressWarnings("unchecked")
@@ -44,7 +83,7 @@ public final class FrozenVisuals {
 		}
 		S state = (S) BLOCK_ENTITIES.get(entity);
 		if (state == null) {
-			state = extract.get();
+			state = keep(extract);
 			if (state != null) {
 				BLOCK_ENTITIES.put(entity, state);
 			}
@@ -55,12 +94,14 @@ public final class FrozenVisuals {
 	/** Forgets what is not frozen any more. */
 	static void purge(ClientLevel level) {
 		ENTITIES.keySet().removeIf(entity -> entity.isRemoved() || entity.level() != level || !TimeFreeze.isFrozen(entity));
+		STOPPED.keySet().removeIf(entity -> entity.isRemoved() || entity.level() != level || !TimeFreeze.isFrozen(entity));
 		BLOCK_ENTITIES.keySet().removeIf(entity -> entity.isRemoved() || entity.getLevel() != level || !TimeFreeze.isFrozen(level, entity.getBlockPos()));
 	}
 
 	static void clear() {
 		if (!ENTITIES.isEmpty() || !BLOCK_ENTITIES.isEmpty()) {
 			ENTITIES.clear();
+			STOPPED.clear();
 			BLOCK_ENTITIES.clear();
 		}
 	}

@@ -23,6 +23,7 @@ public final class Compat {
 	public static final boolean CREATE = FabricLoader.getInstance().getModContainer("create")
 			.flatMap(mod -> mod.findPath("com/zurrtum/create/Create.class")).isPresent();
 	public static final boolean SABLE = FabricLoader.getInstance().isModLoaded("sable");
+	public static final boolean SODIUM = FabricLoader.getInstance().isModLoaded("sodium");
 
 	private Compat() {
 	}

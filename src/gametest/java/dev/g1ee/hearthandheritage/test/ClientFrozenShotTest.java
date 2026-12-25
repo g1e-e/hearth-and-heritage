@@ -150,7 +150,7 @@ public final class ClientFrozenShotTest implements FabricClientGameTest {
 		if (pixels > 0 && !shooter.equals("wither")) {
 			return "still changes " + pixels + " pixels";
 		}
-		ClientTimeGrabTest.swap(server, AWAY);
+		ClientTimeGrabTest.swap(context, server, AWAY);
 		context.waitTicks(1);
 		Map<Integer, Vec3> swapped = server.computeOnServer(s -> shots(s.overworld()));
 		for (var entry : swapped.entrySet()) {

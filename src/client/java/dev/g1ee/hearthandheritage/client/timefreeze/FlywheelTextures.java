@@ -8,9 +8,17 @@ import com.mojang.logging.LogUtils;
 import com.zurrtum.create.client.flywheel.backend.Samplers;
 import com.zurrtum.create.client.flywheel.backend.gl.GlTextureUnit;
 import com.zurrtum.create.client.flywheel.backend.gl.shader.GlProgram;
+import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.client.flight.FlyingBlocks;
 import dev.g1ee.hearthandheritage.client.mixin.timefreeze.GlBufferAccessor;
+import net.minecraft.client.Minecraft;
+import org.apache.commons.io.IOUtils;
 import org.lwjgl.opengl.GL33C;
 import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.UncheckedIOException;
 
 /**
  * {@link FrozenTextures} for what Create draws with Flywheel, its own renderer: contraptions, machines, and
@@ -51,18 +59,66 @@ public final class FlywheelTextures {
 			}
 			""";
 
+	private static final int FLIGHT_INDEX = 13;
+	private static final String VERTEX_MAIN = "void _flw_main(in FlwInstance instance, in uint stableInstanceID, in uint baseVertex) {";
+	private static final String PLACED = "flw_vertexNormal = normalize(flw_vertexNormal);";
+	/** What is drawn for a block goes where that block goes: every instance moves in one piece, by where the middle of its block is. */
+	private static final String FLY = """
+			    #ifndef FLW_EMBEDDED
+			    if (FlightOffset.w > 0.0) {
+			        vec4 hearthAndHeritage_pos = flw_vertexPos;
+			        vec4 hearthAndHeritage_color = flw_vertexColor;
+			        vec2 hearthAndHeritage_texCoord = flw_vertexTexCoord;
+			        ivec2 hearthAndHeritage_overlay = flw_vertexOverlay;
+			        vec2 hearthAndHeritage_light = flw_vertexLight;
+			        vec3 hearthAndHeritage_normal = flw_vertexNormal;
+			        flw_vertexPos = vec4(0.5, 0.5, 0.5, 1.0);
+			        flw_instanceVertex(instance);
+			        vec3 hearthAndHeritage_at = flw_vertexPos.xyz - flw_cameraPos - FlightOrigin.xyz;
+			        flw_vertexPos = hearthAndHeritage_pos;
+			        flw_vertexColor = hearthAndHeritage_color;
+			        flw_vertexTexCoord = hearthAndHeritage_texCoord;
+			        flw_vertexOverlay = hearthAndHeritage_overlay;
+			        flw_vertexLight = hearthAndHeritage_light;
+			        flw_vertexNormal = hearthAndHeritage_normal;
+			        flw_vertexPos.xyz += flightDisplacement(hearthAndHeritage_at, flightStep(hearthAndHeritage_at));
+			    }
+			    #endif
+			""";
+
 	private FlywheelTextures() {
 	}
 
 	/** Adds the frozen textures to the shader that everything is drawn with. */
 	public static String shader(String source) {
+		if (source.contains(VERTEX_MAIN) && source.contains(PLACED)) {
+			return source.replace(VERTEX_MAIN, flight() + VERTEX_MAIN).replace(PLACED, PLACED + "\n" + FLY);
+		}
 		if (!source.contains(MAIN) || !source.contains(SAMPLE)) {
-			if (source.contains("flw_sampleColor =")) {
-				LOGGER.warn("Flywheel's shader has changed, so animated textures of contraptions will not freeze");
+			if (source.contains("flw_sampleColor =") || source.contains(VERTEX_MAIN)) {
+				LOGGER.warn("Flywheel's shaders have changed, so some of what it draws will not freeze or fly along");
 			}
 			return source;
 		}
 		return source.replace(MAIN, ADDITION + MAIN).replace(SAMPLE, "flw_sampleColor = hearthAndHeritage_sample();");
+	}
+
+	private static String flight() {
+		try (Reader reader = Minecraft.getInstance().getResourceManager().openAsReader(HearthAndHeritage.id("shaders/include/flight.glsl"))) {
+			return IOUtils.toString(reader);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** Every program that Flywheel links, also those that only decide what to draw. */
+	public static void linkedAny(GlProgram program) {
+		program.setUniformBlockBinding("Flight", FLIGHT_INDEX);
+	}
+
+	/** Before Flywheel does anything in a frame. */
+	public static void bindFlight() {
+		GL33C.glBindBufferBase(GL33C.GL_UNIFORM_BUFFER, FLIGHT_INDEX, ((GlBufferAccessor) FlyingBlocks.uniform()).getHandle());
 	}
 
 	/** While the program is in use. */

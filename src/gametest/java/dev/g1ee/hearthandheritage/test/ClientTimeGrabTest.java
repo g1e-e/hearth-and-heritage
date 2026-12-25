@@ -79,8 +79,12 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 		server.runOnServer(s -> TimeGrab.holdForTest(s.getPlayerList().getPlayers().getFirst(), new FreezeBox(center, new Vec3(0, 0, 1), new Vec3(1, 0, 0), half)));
 	}
 
-	static void swap(TestServerContext server, BlockPos by) {
+	/** Until everything has flown over and time goes on. */
+	static void swap(ClientGameTestContext context, TestServerContext server, BlockPos by) {
 		server.runOnServer(s -> TimeGrab.swapForTest(s.getPlayerList().getPlayers().getFirst(), by));
+		for (int i = 0; i < 100 && server.computeOnServer(s -> TimeGrab.isFlyingForTest()); i++) {
+			context.waitTick();
+		}
 	}
 
 	@Override

@@ -203,7 +203,7 @@ final class CreateGrabTest {
 		check(server.computeOnServer(s -> bearing(s.overworld(), BEARING).getInterpolatedAngle(1.0F)) == angle, "the bearing still turns");
 
 		// A bite out of it: the rest stays a contraption.
-		ClientTimeGrabTest.swap(server, new BlockPos(0, 12, 0));
+		ClientTimeGrabTest.swap(context, server, new BlockPos(0, 12, 0));
 		context.waitTicks(20);
 		int rest = server.computeOnServer(s -> moving(s.overworld(), 0));
 		HearthAndHeritage.LOGGER.info("Contraption after a bite: {}", rest);
@@ -218,7 +218,7 @@ final class CreateGrabTest {
 		BlockPos away = new BlockPos(18, 3, 4);
 		ClientTimeGrabTest.hold(server, new Vec3(0.5, -54.5, 14.5), 7.0);
 		context.waitTicks(10);
-		ClientTimeGrabTest.swap(server, away);
+		ClientTimeGrabTest.swap(context, server, away);
 		context.waitTicks(20);
 		context.takeScreenshot("create_contraption_moved");
 		check(server.computeOnServer(s -> moving(s.overworld(), 0)) == rest, "the contraption fell apart");
@@ -234,7 +234,7 @@ final class CreateGrabTest {
 		// Without the bearing, everything in the cube comes off, turned to the grid.
 		ClientTimeGrabTest.hold(server, new Vec3(18.5, -47.0, 18.5), 7.0);
 		context.waitTicks(3);
-		ClientTimeGrabTest.swap(server, new BlockPos(0, 20, 0));
+		ClientTimeGrabTest.swap(context, server, new BlockPos(0, 20, 0));
 		context.waitTicks(20);
 		context.takeScreenshot("create_contraption_after");
 		check(server.computeOnServer(s -> contraptions(s.overworld(), 0)).isEmpty(), "the contraption is still there");
@@ -301,7 +301,7 @@ final class CreateGrabTest {
 		BlockPos away = new BlockPos(0, 14, 0);
 		ClientTimeGrabTest.hold(server, new Vec3(200.5, -53.0, 14.5), 11.0);
 		context.waitTicks(10);
-		ClientTimeGrabTest.swap(server, away);
+		ClientTimeGrabTest.swap(context, server, away);
 		server.runCommand("tp @a 184.5 -45 16.5 -90 0");
 		context.waitTicks(30);
 		context.takeScreenshot("create_train_moved");
@@ -317,7 +317,7 @@ final class CreateGrabTest {
 		ClientTimeGrabTest.hold(server, new Vec3(200.5, -40.2, 21.5), 4.0);
 		context.waitTicks(10);
 		context.takeScreenshot("create_train_frozen");
-		ClientTimeGrabTest.swap(server, new BlockPos(-12, 6, 0));
+		ClientTimeGrabTest.swap(context, server, new BlockPos(-12, 6, 0));
 		context.waitTicks(20);
 		int rest = server.computeOnServer(s -> moving(s.overworld(), 200));
 		HearthAndHeritage.LOGGER.info("Train after a bite: {}", rest);
@@ -333,7 +333,7 @@ final class CreateGrabTest {
 		// The rest, wheels and all, but not the track.
 		ClientTimeGrabTest.hold(server, new Vec3(200.5, -45.0 + 11.0, 14.5), 11.0);
 		context.waitTicks(3);
-		ClientTimeGrabTest.swap(server, new BlockPos(0, 24, 0));
+		ClientTimeGrabTest.swap(context, server, new BlockPos(0, 24, 0));
 		context.waitTicks(30);
 		Contents after = server.computeOnServer(s -> contents(s.overworld(), 200));
 		context.takeScreenshot("create_train_after");

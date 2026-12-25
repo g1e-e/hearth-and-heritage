@@ -17,11 +17,14 @@ public final class CompatMixins implements IMixinConfigPlugin {
 		if (mixinPackage.endsWith(".sable")) {
 			return !Compat.SABLE ? List.of() : client ? List.of("ClientSubLevelMixin") : List.of("ServerSubLevelMixin", "SubLevelContainerMixin", "SubLevelPhysicsSystemMixin");
 		}
+		if (mixinPackage.endsWith(".sodium")) {
+			return Compat.SODIUM ? List.of("LevelSliceMixin", "SodiumWorldRendererMixin") : List.of();
+		}
 		if (!Compat.CREATE) {
 			return List.of();
 		}
 		return client
-				? List.of("CompilationMixin", "GlProgramMixin", "MaterialRenderStateMixin", "RailwayPacketsMixin", "StorageAccessor", "StorageMixin", "VisualizationManagerImplMixin")
+				? List.of("CompilationMixin", "ContraptionVisualMixin", "FrameUniformsMixin", "GlProgramMixin", "MaterialRenderStateMixin", "RailwayPacketsMixin", "StorageAccessor", "StorageMixin", "SuperByteBufferMixin", "UniformsMixin", "VisualizationManagerImplMixin")
 				: List.of("AbstractContraptionEntityMixin", "CarriageContraptionAccessor", "ContraptionAccessor", "ControlledContraptionEntityAccessor", "MountedStorageManagerAccessor", "TrainMixin");
 	}
 

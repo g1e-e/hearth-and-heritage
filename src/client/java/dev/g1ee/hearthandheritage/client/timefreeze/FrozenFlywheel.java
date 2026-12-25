@@ -1,17 +1,27 @@
 package dev.g1ee.hearthandheritage.client.timefreeze;
 
 import com.zurrtum.create.client.flywheel.api.instance.Instance;
+import com.zurrtum.create.client.flywheel.api.visual.DynamicVisual;
 import com.zurrtum.create.client.flywheel.api.visual.Visual;
+import com.zurrtum.create.client.flywheel.api.visualization.VisualizationManager;
+import com.zurrtum.create.client.flywheel.impl.visual.DynamicVisualContextImpl;
+import com.zurrtum.create.client.flywheel.impl.visual.NonLimiter;
 import com.zurrtum.create.client.flywheel.impl.visualization.VisualManagerImpl;
 import com.zurrtum.create.client.flywheel.impl.visualization.storage.Storage;
+import com.zurrtum.create.client.flywheel.lib.visualization.VisualizationHelper;
+import com.zurrtum.create.content.contraptions.AbstractContraptionEntity;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.client.flight.ClientFlight;
 import dev.g1ee.hearthandheritage.client.mixin.create.StorageAccessor;
 import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import org.joml.FrustumIntersection;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -32,6 +42,11 @@ import java.util.function.Predicate;
  * Only used with Create, which brings Flywheel along.
  */
 public final class FrozenFlywheel {
+	/** A visual that says itself where it is drawn. Everything else is moved by {@link FlywheelTextures}. */
+	public interface Moving {
+		void hearthAndHeritage$place(DynamicVisual.Context context);
+	}
+
 	/** The clock's part of an instance: it is drawn at offset + speed * time. */
 	private record Clock(Field speed, Field offset, float perTick, float wrap) {
 	}
@@ -51,6 +66,8 @@ public final class FrozenFlywheel {
 	private static final Map<Visual, Held> HELD = new IdentityHashMap<>();
 	/** When each thing stopped. Flywheel makes new visuals for it when the camera has gone far enough. */
 	private static final Map<Object, Float> SINCE = new IdentityHashMap<>();
+	/** What was on its way after a swap in the last frame. */
+	private static Set<Object> flying = Set.of();
 	private static final Set<Object> UPDATE_LATER = Collections.newSetFromMap(new ConcurrentHashMap<>());
 	private static final Map<Class<?>, List<Clock>> CLOCKS = new ConcurrentHashMap<>();
 	private static final Map<Class<?>, List<Field>> FIELDS = new ConcurrentHashMap<>();
@@ -63,6 +80,15 @@ public final class FrozenFlywheel {
 	public static boolean isFrozen(Object visual) {
 		Set<Object> now = frozen;
 		return !now.isEmpty() && now.contains(visual);
+	}
+
+	/** Whether Flywheel draws something, so that the game must not. */
+	public static boolean draws(BlockEntity entity) {
+		return entity.getLevel() != null && VisualizationManager.supportsVisualization(entity.getLevel()) && VisualizationHelper.skipVanillaRender(entity);
+	}
+
+	public static boolean isContraption(Entity entity) {
+		return entity instanceof AbstractContraptionEntity;
 	}
 
 	/** Remembers that a frozen visual has news to show, or returns false if it is not frozen. */
@@ -99,7 +125,37 @@ public final class FrozenFlywheel {
 		Set<Object> owners = Collections.newSetFromMap(new IdentityHashMap<>());
 		HELD.values().forEach(held -> owners.add(held.owner));
 		SINCE.keySet().retainAll(owners);
+		placeFlying(now);
 		frozen = now;
+	}
+
+	/** Also once more for what has just arrived. */
+	private static void placeFlying(Set<Object> frozen) {
+		Set<Object> before = flying;
+		flying = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (Map.Entry<Visual, Held> entry : HELD.entrySet()) {
+			Object visual = entry.getKey();
+			if (!(entry.getValue().owner instanceof Entity entity)) {
+				continue;
+			}
+			boolean flies = ClientFlight.isFlying(entity);
+			if (flies) {
+				flying.add(visual);
+			}
+			// One that lost blocks to the swap still has to show that.
+			boolean changed = visual instanceof Moving && ClientFlight.isUnderWay();
+			if (!flies && !changed && !before.contains(visual)) {
+				continue;
+			}
+			if (visual instanceof Moving moving) {
+				Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+				float stoppedAt = Mth.frac(SINCE.getOrDefault(entity, 0.0F));
+				moving.hearthAndHeritage$place(new DynamicVisualContextImpl(camera, new FrustumIntersection(), stoppedAt, new NonLimiter()));
+			} else {
+				// It only looks up where it is.
+				frozen.remove(visual);
+			}
+		}
 	}
 
 	@SuppressWarnings("unchecked")

@@ -6,6 +6,7 @@ import dev.g1ee.hearthandheritage.network.SwappedPayload;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
@@ -35,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,11 +62,13 @@ public final class BoxSwap {
 	private final FreezeBox box;
 	private final Vec3i offset;
 	/** Where the block at each place goes. Always a permutation: every block moved makes room for another. */
-	private final Long2LongMap moves = new Long2LongLinkedOpenHashMap();
+	private Long2LongMap moves = new Long2LongLinkedOpenHashMap();
+	/** Which of {@link #places(FreezeBox, Vec3i)} can move, by their order. */
+	private BitSet movable = new BitSet();
+	private List<SwappedPayload.Moved> jumps = List.of();
 	private final List<SwappedPayload.Structure> structures = new ArrayList<>();
 	/** Where blocks from moving structures ended up. */
 	private final LongSet added = new LongOpenHashSet();
-	private @Nullable SwappedPayload news;
 	private final LongSet chunks = new LongOpenHashSet();
 
 	/** Blocks that came out of moving structures, and where they land. */
@@ -82,7 +86,6 @@ public final class BoxSwap {
 		this.player = player;
 		this.box = box;
 		this.offset = offset;
-		moves.defaultReturnValue(STAYS);
 	}
 
 	public ServerLevel level() {
@@ -112,7 +115,13 @@ public final class BoxSwap {
 
 	/** What to tell the clients, once they have the blocks. */
 	public @Nullable SwappedPayload news() {
-		return news;
+		return moves.isEmpty() && added.isEmpty() && jumps.isEmpty() && structures.isEmpty() ? null
+				: new SwappedPayload(box, new BlockPos(offset), jumps, List.copyOf(structures), added.toLongArray());
+	}
+
+	/** See {@link #plan(FreezeBox, Vec3i, BitSet)}. */
+	public BitSet movable() {
+		return movable;
 	}
 
 	/** Swaps the two places. Call {@link #settle} once time goes on again. */
@@ -121,7 +130,13 @@ public final class BoxSwap {
 			return;
 		}
 		boolean stoodFree = level.noCollision(player);
-		plan();
+		movable = new BitSet();
+		int index = 0;
+		for (long place : places(box, offset)) {
+			movable.set(index++, isMovable(BlockPos.of(place)));
+		}
+		moves = plan(box, offset, movable);
+		moves.keySet().forEach(from -> chunks.add(ChunkPos.pack(BlockPos.of(from))));
 		TimeFreeze.SUPPORT.forEach(support -> support.prepare(this));
 		List<Entity> entities = entities();
 		List<Vec3i> steps = entities.stream().map(this::step).toList();
@@ -130,14 +145,13 @@ public final class BoxSwap {
 		for (int i = 0; i < entities.size(); i++) {
 			move(entities.get(i), steps.get(i));
 		}
-		List<SwappedPayload.Moved> jumps = new ArrayList<>();
+		jumps = new ArrayList<>();
 		for (int i = 0; i < entities.size(); i++) {
 			if (!entities.get(i).isRemoved()) {
 				jumps.add(new SwappedPayload.Moved(entities.get(i).getId(), entities.get(i).position(), new BlockPos(steps.get(i))));
 			}
 		}
 		TimeFreeze.SUPPORT.forEach(support -> support.afterSwap(this));
-		news = new SwappedPayload(box, new BlockPos(offset), jumps, List.copyOf(structures));
 		loose.forEach(this::putDown);
 		if (stoodFree) {
 			makeRoomForPlayer();
@@ -150,40 +164,60 @@ public final class BoxSwap {
 		return level.isInWorldBounds(pos) && level.isLoaded(pos) && !level.getBlockState(pos).is(IMMOVABLE) && level.mayInteract(player, pos);
 	}
 
-	private void plan() {
+	private static LongSet inside(FreezeBox box) {
 		AABB bounds = box.bounds();
-		LongSet inside = new LongOpenHashSet();
+		LongSet inside = new LongLinkedOpenHashSet();
 		for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(bounds.minX), Mth.floor(bounds.minY), Mth.floor(bounds.minZ),
 				Mth.floor(bounds.maxX), Mth.floor(bounds.maxY), Mth.floor(bounds.maxZ))) {
 			if (box.contains(pos)) {
 				inside.add(pos.asLong());
 			}
 		}
-		LongSet movable = new LongOpenHashSet();
+		return inside;
+	}
+
+	/** Every place in the box or where it goes, always in the same order. */
+	private static LongSet places(FreezeBox box, Vec3i offset) {
+		LongSet places = new LongLinkedOpenHashSet();
+		for (long pos : inside(box)) {
+			places.add(pos);
+			places.add(BlockPos.of(pos).offset(offset).asLong());
+		}
+		return places;
+	}
+
+	/**
+	 * Which block goes where. The client works this out again, instead of being told about every single one.
+	 *
+	 * @param movable which of the places hold something that can move, by their order
+	 */
+	public static Long2LongMap plan(FreezeBox box, Vec3i offset, BitSet movable) {
+		LongSet inside = inside(box);
 		LongArrayList places = new LongArrayList();
-		for (long packed : inside) {
-			BlockPos pos = BlockPos.of(packed);
-			for (BlockPos place : new BlockPos[]{pos, pos.offset(offset)}) {
-				if (!movable.contains(place.asLong()) && isMovable(place)) {
-					movable.add(place.asLong());
-					places.add(place.asLong());
-				}
+		LongSet free = new LongOpenHashSet();
+		int index = 0;
+		for (long place : places(box, offset)) {
+			if (movable.get(index++)) {
+				places.add(place);
+				free.add(place);
 			}
 		}
+		Long2LongMap moves = new Long2LongLinkedOpenHashMap();
+		moves.defaultReturnValue(STAYS);
 		for (long from : places) {
 			// Whatever cannot be moved is skipped, and what was meant to go there takes the next place.
-			long to = next(from, inside);
-			while (!movable.contains(to)) {
-				to = next(to, inside);
+			long to = next(from, inside, offset);
+			while (!free.contains(to)) {
+				to = next(to, inside, offset);
 			}
 			if (to != from) {
 				moves.put(from, to);
-				chunks.add(ChunkPos.pack(BlockPos.of(from)));
 			}
 		}
+		return moves;
 	}
 
-	private long next(long from, LongSet inside) {
+	private static long next(long from, LongSet inside, Vec3i offset) {
 		BlockPos pos = BlockPos.of(from);
 		if (inside.contains(from)) {
 			return pos.offset(offset).asLong();

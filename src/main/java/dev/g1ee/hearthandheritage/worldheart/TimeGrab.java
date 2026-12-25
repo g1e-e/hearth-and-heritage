@@ -7,14 +7,17 @@ import dev.g1ee.hearthandheritage.ability.input.InputBinding;
 import dev.g1ee.hearthandheritage.ability.input.InputButton;
 import dev.g1ee.hearthandheritage.ability.input.InputCondition;
 import dev.g1ee.hearthandheritage.ability.input.InputConditions;
+import dev.g1ee.hearthandheritage.network.FlightPayload;
 import dev.g1ee.hearthandheritage.network.FreezeAimPayload;
 import dev.g1ee.hearthandheritage.network.FreezeBoxPayload;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
+import dev.g1ee.hearthandheritage.network.SwappedPayload;
 import dev.g1ee.hearthandheritage.timefreeze.BoxSwap;
 import dev.g1ee.hearthandheritage.timefreeze.FreezeBox;
 import dev.g1ee.hearthandheritage.timefreeze.FrozenBoxes;
 import dev.g1ee.hearthandheritage.timefreeze.HeldTime;
 import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
@@ -31,11 +34,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * The World Heart's grab. Holding use grows a cube in front of the player in which time stands still. Let
  * go, and the cube stays where it is while the player aims a copy of it, closer or further with the scroll
- * wheel. Attack swaps everything in the two places and lets time go on. Holding use again makes a new cube
+ * wheel. Attack swaps everything in the two places, and time goes on once it has flown over. Holding use again makes a new cube
  * instead of the old one, and just clicking it lets go of the cube without a swap. The copy starts right on
  * top of the cube, so attacking at once swaps nothing either. A cube stays when the player picks another artifact, until they come back to it.
  */
@@ -62,6 +66,19 @@ public final class TimeGrab {
 
 	private static final List<Runnable> NEWS = new ArrayList<>();
 
+	/** The shortest and the longest that everything takes to fly over, and what each block of the way adds. */
+	private static final int MIN_FLIGHT = 20;
+	private static final int MAX_FLIGHT = 44;
+	private static final double FLIGHT_PER_BLOCK = 0.5;
+	/** For clients to get ready to show it. */
+	private static final int TAKE_OFF = 5;
+
+	/** What a swap has moved, and time still stands still for. The blocks are already in their new places, and clients show them on the way. */
+	private record Flight(UUID from, UUID to, BoxSwap swap, long lands) {
+	}
+
+	private static final List<Flight> FLIGHTS = new ArrayList<>();
+
 	private static final class Session {
 		final ServerLevel level;
 		int heldTicks;
@@ -82,6 +99,7 @@ public final class TimeGrab {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			NEWS.forEach(Runnable::run);
 			NEWS.clear();
+			land(flight -> server.getTickCount() >= flight.lands);
 			for (UUID owner : List.copyOf(SESSIONS.keySet())) {
 				ServerPlayer player = server.getPlayerList().getPlayer(owner);
 				if (player != null) {
@@ -89,6 +107,7 @@ public final class TimeGrab {
 				}
 			}
 		});
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> land(flight -> true));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> cancel(handler.player));
 	}
 
@@ -187,13 +206,43 @@ public final class TimeGrab {
 		FreezeBox box = boxes.get(player.getUUID());
 		Vec3i offset = session.seenOffset != null ? session.seenOffset
 				: offset(box, player.getEyePosition(), player.getLookAngle(), boxes.distance(player.getUUID()));
+		land(flight -> flight.swap.level() == session.level);
 		BoxSwap swap = new BoxSwap(session.level, player, box, offset);
 		swap.run();
-		if (swap.news() != null) {
-			tellLater(session.level, swap.news());
+		SwappedPayload news = swap.news();
+		if (news == null) {
+			cancel(player);
+			return;
 		}
+		int ticks = Math.clamp(MIN_FLIGHT + (int) (FLIGHT_PER_BLOCK * Math.sqrt(offset.distSqr(Vec3i.ZERO))), MIN_FLIGHT, MAX_FLIGHT);
+		Flight flight = new Flight(UUID.randomUUID(), UUID.randomUUID(), swap, session.level.getServer().getTickCount() + TAKE_OFF + ticks);
+		boxes.putFlying(flight.from, player.getUUID(), box);
+		boxes.putFlying(flight.to, player.getUUID(), box.moved(offset));
+		FLIGHTS.add(flight);
+		FlightPayload start = new FlightPayload(flight.from, flight.to, player.getUUID(), box, new BlockPos(offset), swap.movable().toByteArray(), ticks);
+		session.level.players().forEach(watcher -> ModNetworking.send(watcher, start));
+		tellLater(session.level, news);
 		cancel(player);
-		swap.settle();
+	}
+
+	/** Lets time go on for what has arrived. */
+	private static void land(Predicate<Flight> which) {
+		for (Flight flight : List.copyOf(FLIGHTS)) {
+			if (which.test(flight)) {
+				FLIGHTS.remove(flight);
+				ServerLevel level = flight.swap.level();
+				for (UUID box : List.of(flight.from, flight.to)) {
+					TimeFreeze.boxes(level).remove(box);
+					tellLater(level, new FreezeBoxPayload(box, Optional.empty(), 0.0, false));
+				}
+				HeldTime.release(level);
+				flight.swap.settle();
+			}
+		}
+	}
+
+	public static boolean isFlyingForTest() {
+		return !FLIGHTS.isEmpty();
 	}
 
 	/** Freezes exactly this, as if the player had just let go of it. */

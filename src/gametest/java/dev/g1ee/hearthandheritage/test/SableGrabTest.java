@@ -172,7 +172,7 @@ final class SableGrabTest {
 			ClientTimeGrabTest.hold(server, new Vec3(-3.0, -56.4, 10.9), 3.5);
 			context.waitTicks(5);
 			Vec3 uncut = server.computeOnServer(s -> corner(s.overworld()));
-			ClientTimeGrabTest.swap(server, new BlockPos(away));
+			ClientTimeGrabTest.swap(context, server, new BlockPos(away));
 			context.waitTicks(2);
 			context.takeScreenshot("sable_cut");
 			Vec3 cut = server.computeOnServer(s -> corner(s.overworld()));
@@ -198,7 +198,7 @@ final class SableGrabTest {
 			Vec3 from = server.computeOnServer(s -> position(s.overworld()));
 			ClientTimeGrabTest.hold(server, new Vec3(0.5, -52.5, 14.5), 7.4);
 			context.waitTicks(5);
-			ClientTimeGrabTest.swap(server, new BlockPos(16, 6, 4));
+			ClientTimeGrabTest.swap(context, server, new BlockPos(16, 6, 4));
 			context.waitTicks(3);
 			Vec3 to = server.computeOnServer(s -> position(s.overworld()));
 			Vec3 seen = context.computeOnClient(client -> position(client.level));
@@ -231,7 +231,7 @@ final class SableGrabTest {
 			context.waitTicks(1);
 			ClientTimeGrabTest.hold(server, Vec3.atCenterOf(comb.offset(14, 14, 0)).add(0, 3.6, 0), 14.4);
 			context.waitTicks(3);
-			ClientTimeGrabTest.swap(server, new BlockPos(0, 6, 0));
+			ClientTimeGrabTest.swap(context, server, new BlockPos(0, 6, 0));
 			context.waitTicks(25);
 			int pieces = server.computeOnServer(s -> structures(s.overworld())) - others;
 			Contents combed = server.computeOnServer(s -> contents(s.overworld()));
@@ -249,7 +249,7 @@ final class SableGrabTest {
 			context.waitTicks(1);
 			ClientTimeGrabTest.hold(server, new Vec3(20.5, -58.5, 28.5), 1.2);
 			context.waitTicks(3);
-			ClientTimeGrabTest.swap(server, new BlockPos(6, 4, 0));
+			ClientTimeGrabTest.swap(context, server, new BlockPos(6, 4, 0));
 			context.waitTicks(10);
 			combed = server.computeOnServer(s -> contents(s.overworld()));
 			// It is in the air now, so it may have dropped.

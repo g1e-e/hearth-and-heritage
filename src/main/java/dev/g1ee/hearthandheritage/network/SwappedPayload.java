@@ -20,8 +20,9 @@ import java.util.UUID;
  * @param offset how far away it went
  * @param moved  entities that are somewhere else all at once; the client would glide them there otherwise
  * @param structures the same for structures of other mods that are no entities
+ * @param added  where blocks that came out of moving structures ended up
  */
-public record SwappedPayload(FreezeBox box, BlockPos offset, List<Moved> moved, List<Structure> structures) implements CustomPacketPayload {
+public record SwappedPayload(FreezeBox box, BlockPos offset, List<Moved> moved, List<Structure> structures, long[] added) implements CustomPacketPayload {
 	public record Moved(int entity, Vec3 to, BlockPos step) {
 		static final StreamCodec<FriendlyByteBuf, Moved> CODEC = StreamCodec.composite(
 				ByteBufCodecs.VAR_INT, Moved::entity,
@@ -43,6 +44,7 @@ public record SwappedPayload(FreezeBox box, BlockPos offset, List<Moved> moved, 
 			BlockPos.STREAM_CODEC, SwappedPayload::offset,
 			Moved.CODEC.apply(ByteBufCodecs.list()), SwappedPayload::moved,
 			Structure.CODEC.apply(ByteBufCodecs.list()), SwappedPayload::structures,
+			ByteBufCodecs.LONG_ARRAY, SwappedPayload::added,
 			SwappedPayload::new);
 
 	@Override

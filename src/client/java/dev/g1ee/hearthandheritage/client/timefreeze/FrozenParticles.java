@@ -1,5 +1,6 @@
 package dev.g1ee.hearthandheritage.client.timefreeze;
 
+import dev.g1ee.hearthandheritage.client.flight.ClientFlight;
 import dev.g1ee.hearthandheritage.client.mixin.timefreeze.ParticleAccessor;
 import dev.g1ee.hearthandheritage.client.mixin.timefreeze.ParticleEngineAccessor;
 import dev.g1ee.hearthandheritage.timefreeze.BoxSwap;
@@ -38,16 +39,33 @@ public final class FrozenParticles {
 				ParticleAccessor at = (ParticleAccessor) particle;
 				Vec3i step = BoxSwap.step(box, offset, new Vec3(at.hearthAndHeritage$x(), at.hearthAndHeritage$y(), at.hearthAndHeritage$z()));
 				if (!step.equals(Vec3i.ZERO)) {
-					at.hearthAndHeritage$setX(at.hearthAndHeritage$x() + step.getX());
-					at.hearthAndHeritage$setY(at.hearthAndHeritage$y() + step.getY());
-					at.hearthAndHeritage$setZ(at.hearthAndHeritage$z() + step.getZ());
-					at.hearthAndHeritage$setOldX(at.hearthAndHeritage$oldX() + step.getX());
-					at.hearthAndHeritage$setOldY(at.hearthAndHeritage$oldY() + step.getY());
-					at.hearthAndHeritage$setOldZ(at.hearthAndHeritage$oldZ() + step.getZ());
+					move(at, step.getX(), step.getY(), step.getZ());
 					particle.setBoundingBox(particle.getBoundingBox().move(step.getX(), step.getY(), step.getZ()));
 				}
 			}
 		}
+	}
+
+	private static void move(ParticleAccessor at, double x, double y, double z) {
+		at.hearthAndHeritage$setX(at.hearthAndHeritage$x() + x);
+		at.hearthAndHeritage$setY(at.hearthAndHeritage$y() + y);
+		at.hearthAndHeritage$setZ(at.hearthAndHeritage$z() + z);
+		at.hearthAndHeritage$setOldX(at.hearthAndHeritage$oldX() + x);
+		at.hearthAndHeritage$setOldY(at.hearthAndHeritage$oldY() + y);
+		at.hearthAndHeritage$setOldZ(at.hearthAndHeritage$oldZ() + z);
+	}
+
+	/** Draws a particle where it is on its way after a swap. */
+	public static void inFlight(Particle particle, Runnable draw) {
+		if (!ClientFlight.isActive()) {
+			draw.run();
+			return;
+		}
+		ParticleAccessor at = (ParticleAccessor) particle;
+		Vec3 off = ClientFlight.displacement(new Vec3(at.hearthAndHeritage$x(), at.hearthAndHeritage$y(), at.hearthAndHeritage$z()));
+		move(at, off.x, off.y, off.z);
+		draw.run();
+		move(at, -off.x, -off.y, -off.z);
 	}
 
 	public static float partialTick(Particle particle, float partialTick) {

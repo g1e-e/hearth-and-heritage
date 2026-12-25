@@ -36,6 +36,10 @@
 		{
 			"config": "hearth_and_heritage.sable.client.mixins.json",
 			"environment": "client"
+		},
+		{
+			"config": "hearth_and_heritage.sodium.client.mixins.json",
+			"environment": "client"
 		}
 	],
 	"depends": {

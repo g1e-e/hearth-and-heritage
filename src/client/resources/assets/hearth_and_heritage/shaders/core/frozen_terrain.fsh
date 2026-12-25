@@ -1,14 +1,22 @@
 #version 330
 
 // The game's own terrain shader, except that inside the frozen boxes the colors come from a copy
-// of the block textures that does not animate. See FrozenTerrain.
+// of the block textures that does not animate. See FrozenTerrain. With FLYING, for blocks that are on their
+// way after a swap (see FlyingBlocks): all of them are frozen.
 
 #moj_import <minecraft:fog.glsl>
 #moj_import <minecraft:globals.glsl>
+
+uniform sampler2D FrozenSampler;
+
+#ifdef FLYING
+#define PIXEL_SIZE (1.0f / vec2(textureSize(FrozenSampler, 0)))
+#else
 #moj_import <minecraft:chunksection.glsl>
 
+#define PIXEL_SIZE (1.0f / TextureSize)
+
 uniform sampler2D Sampler0;
-uniform sampler2D FrozenSampler;
 
 #define MAX_BOXES 8
 
@@ -24,11 +32,13 @@ layout(std140) uniform FrozenBoxes {
     FrozenBox Boxes[MAX_BOXES];
 };
 
+in vec3 cameraToHere;
+#endif
+
 in float sphericalVertexDistance;
 in float cylindricalVertexDistance;
 in vec4 vertexColor;
 in vec2 texCoord0;
-in vec3 cameraToHere;
 
 out vec4 fragColor;
 
@@ -104,6 +114,7 @@ vec4 sampleRGSS(sampler2D source, vec2 uv, vec2 pixelSize) {
     return mix(nearestColor, rgssColor, blendFactor);
 }
 
+#ifndef FLYING
 bool isFrozen() {
     for (int i = 0; i < BoxCount.x; ++i) {
         vec3 there = cameraToHere - Boxes[i].center.xyz;
@@ -116,14 +127,19 @@ bool isFrozen() {
     }
     return false;
 }
+#endif
 
 vec4 sampleAtlas(sampler2D source) {
-    return UseRgss == 1 ? sampleRGSS(source, texCoord0, 1.0f / TextureSize) : sampleNearest(source, texCoord0, 1.0f / TextureSize);
+    return UseRgss == 1 ? sampleRGSS(source, texCoord0, PIXEL_SIZE) : sampleNearest(source, texCoord0, PIXEL_SIZE);
 }
 
 void main() {
+#ifdef FLYING
+    vec4 color = sampleAtlas(FrozenSampler) * vertexColor;
+#else
     vec4 color = (isFrozen() ? sampleAtlas(FrozenSampler) : sampleAtlas(Sampler0)) * vertexColor;
     color = mix(FogColor * vec4(1, 1, 1, color.a), color, ChunkVisibility);
+#endif
 #ifdef ALPHA_CUTOUT
     if (color.a < ALPHA_CUTOUT) {
         discard;

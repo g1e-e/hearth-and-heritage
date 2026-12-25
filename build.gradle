@@ -56,8 +56,9 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-	// Optional: the mod runs without them. Only dev.g1ee.hearthandheritage.compat, mixin.create and mixin.sable use them.
+	// Optional: the mod runs without them. Only dev.g1ee.hearthandheritage.compat, mixin.create, mixin.sable and mixin.sodium use them.
 	compileOnly "maven.modrinth:create-fly:${project.create_fly_version}"
+	compileOnly "maven.modrinth:sodium:${project.sodium_version}"
 	compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${project.sable_companion_version}") {
 		transitive = false
 	}
@@ -68,6 +69,10 @@ dependencies {
 	// ./gradlew runClientGameTest -PwithCreate also tests the grab on contraptions and trains.
 	if (project.hasProperty('withCreate')) {
 		gametestRuntimeOnly "maven.modrinth:create-fly:${project.create_fly_version}"
+	}
+	// ./gradlew runClientGameTest -PwithSodium tests how it looks when Sodium draws the terrain.
+	if (project.hasProperty('withSodium')) {
+		gametestRuntimeOnly "maven.modrinth:sodium:${project.sodium_version}"
 	}
 	gametestCompileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${project.sable_companion_version}") {
 		transitive = false

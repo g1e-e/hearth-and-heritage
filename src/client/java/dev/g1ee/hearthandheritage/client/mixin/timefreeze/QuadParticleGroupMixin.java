@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class QuadParticleGroupMixin {
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/particle/SingleQuadParticle;extract(Lnet/minecraft/client/renderer/state/level/QuadParticleRenderState;Lnet/minecraft/client/Camera;F)V"))
 	private void hearthAndHeritage$frozenParticle(SingleQuadParticle particle, QuadParticleRenderState state, Camera camera, float partialTick, Operation<Void> original) {
-		original.call(particle, state, camera, FrozenParticles.partialTick(particle, partialTick));
+		// Before it is drawn somewhere else, because frozen or not is up to where it really is.
+		float at = FrozenParticles.partialTick(particle, partialTick);
+		FrozenParticles.inFlight(particle, () -> original.call(particle, state, camera, at));
 	}
 }
