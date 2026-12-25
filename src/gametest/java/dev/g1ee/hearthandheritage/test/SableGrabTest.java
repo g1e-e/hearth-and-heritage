@@ -2,7 +2,7 @@ package dev.g1ee.hearthandheritage.test;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
-import dev.g1ee.hearthandheritage.client.worldheart.FlyingBlocks;
+import dev.g1ee.hearthandheritage.client.worldheart.StretchSteps;
 import dev.g1ee.hearthandheritage.compat.MovingBlocks;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
@@ -120,7 +120,7 @@ final class SableGrabTest {
 	private static void release(ClientGameTestContext context) {
 		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitTicks(50);
-		context.waitFor(client -> FlyingBlocks.count() == 0);
+		context.waitFor(client -> StretchSteps.count() == 0);
 	}
 
 	static void run(ClientGameTestContext context) {

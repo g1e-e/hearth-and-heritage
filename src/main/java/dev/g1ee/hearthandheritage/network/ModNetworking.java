@@ -21,7 +21,7 @@ public final class ModNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(HeritageSyncPayload.TYPE, HeritageSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AbilityStatePayload.TYPE, AbilityStatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(KindlingSyncPayload.TYPE, KindlingSyncPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().register(GrabMovesPayload.TYPE, GrabMovesPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(GrabStepsPayload.TYPE, GrabStepsPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ContraptionBlocksTakenPayload.TYPE, ContraptionBlocksTakenPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KindlingRevertPayload.TYPE, KindlingRevertPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(HeritageChoosePayload.TYPE, HeritageChoosePayload.CODEC);

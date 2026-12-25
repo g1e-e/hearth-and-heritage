@@ -3,7 +3,7 @@ package dev.g1ee.hearthandheritage.test;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.ability.input.InputButton;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
-import dev.g1ee.hearthandheritage.client.worldheart.FlyingBlocks;
+import dev.g1ee.hearthandheritage.client.worldheart.StretchSteps;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
@@ -139,7 +139,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 
 	/** Once everything has landed, the player sees exactly the world the server has. */
 	private static void checkSeen(ClientGameTestContext context, TestServerContext server) {
-		context.waitFor(client -> FlyingBlocks.count() == 0);
+		context.waitFor(client -> StretchSteps.count() == 0);
 		context.waitTicks(3);
 		List<BlockState> there = server.computeOnServer(s -> states(s.overworld()));
 		List<BlockState> seen = context.computeOnClient(client -> states(client.level));
@@ -160,7 +160,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 		private Set<BlockPos> solid = Set.of();
 
 		Flights(ClientGameTestContext context) {
-			before = context.computeOnClient(client -> FlyingBlocks.positionsForTest());
+			before = context.computeOnClient(client -> StretchSteps.positionsForTest());
 		}
 
 		/** Waits a tick. No block may jump, or show up where there was none. */
@@ -168,7 +168,7 @@ public final class ClientGrabTest implements FabricClientGameTest {
 			solid = context.computeOnClient(client -> BlockPos.betweenClosedStream(-20, -64, -10, 20, -40, 135)
 					.filter(pos -> !client.level.getBlockState(pos).isAir()).map(BlockPos::immutable).collect(Collectors.toSet()));
 			context.waitTick();
-			Map<Object, Vec3> now = context.computeOnClient(client -> FlyingBlocks.positionsForTest());
+			Map<Object, Vec3> now = context.computeOnClient(client -> StretchSteps.positionsForTest());
 			now.forEach((block, at) -> {
 				Vec3 last = before.get(block);
 				if (last != null) {

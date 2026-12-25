@@ -2,7 +2,6 @@ package dev.g1ee.hearthandheritage.worldheart;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.compat.MovingBlocks;
-import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -505,34 +504,6 @@ final class Ground {
 		List<Loose> lifted = List.copyOf(loose.subList(reported, loose.size()));
 		reported = loose.size();
 		return lifted;
-	}
-
-	/**
-	 * Puts everything that was lifted off onto the outside of the new terrain. What finds no place drops as an item.
-	 *
-	 * @param moves gets where everything went
-	 */
-	void putBackLoose(LongList terrain, LongSet occupied, List<GrabMovesPayload.Move> moves) {
-		newTick();
-		RandomSource random = level.getRandom();
-		for (Loose thing : loose) {
-			boolean done = false;
-			for (int i = 0; i < PLACE_TRIES && !done && !terrain.isEmpty(); i++) {
-				BlockPos on = BlockPos.of(terrain.getLong(random.nextInt(terrain.size())));
-				for (Direction direction : SIDES) {
-					if (putOn(on.relative(direction), thing, occupied)) {
-						moves.add(new GrabMovesPayload.Move(thing.id(), thing.from(), on.relative(direction), thing.state()));
-						done = true;
-						break;
-					}
-				}
-			}
-			if (!done) {
-				drop(thing);
-			}
-		}
-		loose.clear();
-		reported = 0;
 	}
 
 	private boolean putOn(BlockPos pos, Loose thing, LongSet occupied) {

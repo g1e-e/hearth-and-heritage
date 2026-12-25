@@ -18,7 +18,7 @@ import com.zurrtum.create.foundation.blockEntity.behaviour.scrollValue.ServerScr
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
-import dev.g1ee.hearthandheritage.client.worldheart.FlyingBlocks;
+import dev.g1ee.hearthandheritage.client.worldheart.StretchSteps;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
@@ -160,7 +160,7 @@ final class CreateGrabTest {
 	private static void release(ClientGameTestContext context) {
 		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		context.waitTicks(50);
-		context.waitFor(client -> FlyingBlocks.count() == 0);
+		context.waitFor(client -> StretchSteps.count() == 0);
 	}
 
 	private static void radius(TestServerContext server, double radius) {

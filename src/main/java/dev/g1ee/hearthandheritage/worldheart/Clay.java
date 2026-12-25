@@ -1,6 +1,6 @@
 package dev.g1ee.hearthandheritage.worldheart;
 
-import dev.g1ee.hearthandheritage.network.GrabMovesPayload;
+import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -58,8 +58,8 @@ final class Clay {
 	private static final double BELL = 0.2974;
 	/** Even the tip is this thick, to stay in one piece. */
 	private static final double THINNEST = 0.8;
-	/** Blocks that move at most this far are seen sliding there. */
-	private static final double SLIDE = 2.5;
+	/** However long it gets, it stays this thick. */
+	static final double ROPE_PER_RADIUS = 0.22;
 	private static final int DAYLIGHT = 8;
 	private static final int MAX_RIDERS = 40000;
 	private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS | Block.UPDATE_SKIP_ON_PLACE;
@@ -110,8 +110,6 @@ final class Clay {
 		@Nullable CompoundTag data;
 		BlockPos at;
 		boolean inWorld = true;
-		/** Whether it could be seen before the last change. */
-		boolean seen = true;
 
 		Rider(int id, BlockPos offset, BlockPos at, BlockState state) {
 			this.id = id;
@@ -154,11 +152,18 @@ final class Clay {
 	private final Long2ObjectOpenHashMap<Piece> homes = new Long2ObjectOpenHashMap<>();
 	/** The blocks that there is only one of. */
 	private final List<Piece> singles = new ArrayList<>();
+	/** Told in which order changes should be seen, from 0 to 1. */
+	interface Steps {
+		void add(long place, double when);
+	}
+
 	/** How far out the surface is in every column. */
 	private final Long2IntOpenHashMap tops = new Long2IntOpenHashMap();
 	/** What is shown where. Places of the old ground that are not in here are as they were. */
 	private Long2ObjectOpenHashMap<Piece> shape = new Long2ObjectOpenHashMap<>();
-	private @Nullable Spine spine;
+	/** How far along the slender part its blocks are, and how long it is. */
+	private Long2DoubleOpenHashMap along = new Long2DoubleOpenHashMap();
+	private double whole;
 	private final List<Load> loads = new ArrayList<>();
 	private final Long2ObjectOpenHashMap<Rider> riderAt = new Long2ObjectOpenHashMap<>();
 	/** What was in open places before the sheet went there. */
@@ -450,90 +455,94 @@ final class Clay {
 		final Vec3[] rights;
 		final double[] along;
 
-		Spine(Vec3 from, Vec3 bend, Vec3 to, Vec3 right, int steps) {
-			points = new Vec3[steps + 1];
+		Spine(List<Vec3> way, Vec3 right) {
+			int steps = way.size() - 1;
+			points = way.toArray(Vec3[]::new);
 			ways = new Vec3[steps + 1];
 			rights = new Vec3[steps + 1];
 			along = new double[steps + 1];
-			for (int i = 0; i <= steps; i++) {
-				double t = (double) i / steps;
-				points[i] = from.scale((1 - t) * (1 - t)).add(bend.scale(2 * t * (1 - t))).add(to.scale(t * t));
-				along[i] = i == 0 ? 0.0 : along[i - 1] + points[i].distanceTo(points[i - 1]);
+			for (int i = 1; i <= steps; i++) {
+				along[i] = along[i - 1] + points[i].distanceTo(points[i - 1]);
 			}
+			Vec3 last = null;
 			for (int i = 0; i <= steps; i++) {
-				ways[i] = points[Math.min(steps, i + 1)].subtract(points[Math.max(0, i - 1)]).normalize();
-				right = right.subtract(ways[i].scale(right.dot(ways[i]))).normalize();
+				Vec3 ahead = points[Math.min(steps, i + 2)].subtract(points[Math.max(0, i - 2)]);
+				ways[i] = ahead.lengthSqr() < 0.01 && last != null ? last : ahead.normalize();
+				last = ways[i];
+				Vec3 turned = right.subtract(ways[i].scale(right.dot(ways[i])));
+				right = turned.lengthSqr() < 1.0E-4 ? ways[i].cross(Math.abs(ways[i].y) < 0.7 ? new Vec3(0.0, 1.0, 0.0) : new Vec3(1.0, 0.0, 0.0)).normalize() : turned.normalize();
 				rights[i] = right;
 			}
+		}
+
+		/** Whether it turns so much here that slices across it leave gaps on the outside. */
+		boolean turns(int i) {
+			return ways[Math.max(0, i - 2)].dot(ways[Math.min(ways.length - 1, i + 2)]) < 0.96;
 		}
 
 		double whole() {
 			return along[along.length - 1];
 		}
-
-		/** @param part how far along, from 0 to 1 */
-		BlockPos at(double part, double x, double y) {
-			double way = Mth.clamp(part, 0.0, 1.0) * whole();
-			int i = Arrays.binarySearch(along, way);
-			i = Math.min(along.length - 1, i < 0 ? -i - 1 : i);
-			return BlockPos.containing(points[i].add(rights[i].scale(x)).add(ways[i].cross(rights[i]).scale(y)));
-		}
 	}
 
 	/** A place in the new shape, and the block that belongs there. */
-	private record Place(long at, Piece piece, double height, double depth, BlockPos from) {
+	private record Place(long at, Piece piece, double height, double depth) {
 	}
 
 	/**
-	 * Stretches the ground to this end.
+	 * Stretches the ground along this line.
 	 *
 	 * @param volume how many blocks the slender part gets
 	 */
-	void stretch(Vec3 end, double radius, double volume, LongSet occupied, List<GrabMovesPayload.Move> moves) {
-		Vec3 pull = end.subtract(anchor);
-		double length = pull.length();
-		if (length < 0.7) {
+	void stretch(Stroke stroke, double radius, double volume, LongSet occupied, Steps steps) {
+		if (stroke.length() < 0.7) {
 			if (!shape.isEmpty()) {
-				apply(new Long2ObjectOpenHashMap<>(), List.of(), moves);
-				spine = null;
+				apply(new Long2ObjectOpenHashMap<>(), List.of(), new Long2DoubleOpenHashMap(), 0.0, steps);
 				raised = 0;
 			}
 			return;
 		}
 
-		// It leaves the ground straight and then bends over to the end.
-		Vec3 bend = anchor.add(pull.scale(0.35)).add(outward.scale(length * 0.35));
-		Spine line = new Spine(anchor, bend, end, east, (int) Math.ceil(length * 1.7));
+		Spine line = new Spine(stroke.points(), east);
 		double whole = line.whole();
 		double neck = Math.min(radius * 0.9, Math.sqrt(volume / (Math.PI * BELL * whole)));
 		// The further it is pulled, the more ground around is drawn in.
-		double width = Math.min(widest, Math.max(radius * WIDTH_PER_RADIUS + length * WIDTH_PER_LENGTH, neck * 1.9));
+		double width = Math.min(widest, Math.max(radius * WIDTH_PER_RADIUS + whole * WIDTH_PER_LENGTH, neck * 1.9));
 		double skirt = Math.max(width * 0.5, Math.min(neck * 1.15, width * 0.55));
-		Outline outline = new Outline(whole, neck, skirt, width, deep);
 
-		// Where it rises over the old surface.
+		// Where it rises over the old surface. The foot leans the way it goes, and is only as high as that rises.
 		Vec3[] leans = new Vec3[MAX_RISE + 1];
+		double rise = 0.0;
 		for (int height = 0, i = 0; height <= MAX_RISE; height++) {
-			while (i < line.points.length - 1 && line.points[i + 1].subtract(anchor).dot(outward) < height && line.points[i + 1].subtract(line.points[i]).dot(outward) > 0.0) {
+			while (i < line.points.length - 1) {
+				Vec3 from = line.points[i + 1].subtract(anchor);
+				double out = from.dot(outward);
+				if (rise >= height || out < rise - 1.0 || Math.hypot(from.dot(east), from.dot(south)) > 2.0 + 1.5 * Math.max(0.0, out)) {
+					break;
+				}
+				rise = Math.max(rise, out);
 				i++;
 			}
 			leans[height] = line.points[i];
 		}
+		Outline outline = new Outline(whole, neck, Math.max(THINNEST, radius * ROPE_PER_RADIUS), skirt, Math.min(whole, rise + neck), leans);
+		Long2DoubleOpenHashMap mounds = new Long2DoubleOpenHashMap();
 		List<Place> raisedPlaces = new ArrayList<>();
 		LongOpenHashSet rising = new LongOpenHashSet();
 		for (Gap gap : gaps) {
 			BlockPos pos = BlockPos.of(gap.at());
 			double height = gap.height() - 0.5;
-			Vec3 from = Vec3.atCenterOf(pos).subtract(leans[gap.height()]);
-			double at = Math.hypot(from.dot(east), from.dot(south)) / (1.0 + 0.1 * gap.noise());
-			if (height <= whole && at <= outline.wide(height) && canFill(pos, occupied) && rising.add(gap.at())) {
-				double depth = outline.depth(at, height);
+			double at = fromMiddle(pos, leans[gap.height()]) / (1.0 + 0.1 * gap.noise());
+			if (at <= outline.foot(height) && canFill(pos, occupied) && rising.add(gap.at())) {
+				double mound = mounds.computeIfAbsent(column(pos), column -> mound(pos, outline));
+				double depth = drawnOut(Math.max(0.0, mound - height), mound);
 				Piece piece = under(pos, depth);
 				if (piece != null) {
-					raisedPlaces.add(new Place(gap.at(), piece, height, depth, pos));
+					raisedPlaces.add(new Place(gap.at(), piece, height, depth));
 				}
 			}
 		}
+		Long2DoubleOpenHashMap along = new Long2DoubleOpenHashMap();
 		for (int i = 0; i < line.points.length; i++) {
 			Vec3 middle = line.points[i];
 			Vec3 way = line.ways[i];
@@ -541,12 +550,14 @@ final class Clay {
 			Vec3 other = way.cross(right);
 			double wide = outline.slender(line.along[i]);
 			double reach = wide * 1.12 + 0.6;
+			boolean turns = line.turns(i);
 			for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(middle.subtract(reach, reach, reach)), BlockPos.containing(middle.add(reach, reach, reach)))) {
 				double fromX = pos.getX() + 0.5 - middle.x;
 				double fromY = pos.getY() + 0.5 - middle.y;
 				double fromZ = pos.getZ() + 0.5 - middle.z;
 				double forward = fromX * way.x + fromY * way.y + fromZ * way.z;
-				if (Math.abs(forward) > 0.7) {
+				boolean fills = turns && fromX * fromX + fromY * fromY + fromZ * fromZ <= wide * wide;
+				if (Math.abs(forward) > 0.7 && !fills) {
 					continue;
 				}
 				double x = fromX * right.x + fromY * right.y + fromZ * right.z;
@@ -558,11 +569,13 @@ final class Clay {
 				double at = away / (1.0 + 0.1 * noise(pos, 6.0));
 				if (at <= wide && canFill(pos, occupied)) {
 					double height = Math.max(0.0, line.along[i] + forward);
-					double depth = outline.depth(at, height);
+					// Its layers go by how far along it is, so they show in its sides like in a cliff.
+					double depth = drawnOut(whole - height, whole);
 					Piece piece = under(BlockPos.containing(anchor.add(east.scale(x)).add(south.scale(y))), depth);
 					rising.add(pos.asLong());
 					if (piece != null) {
-						raisedPlaces.add(new Place(pos.asLong(), piece, height, depth, before(height / whole, x, y)));
+						raisedPlaces.add(new Place(pos.asLong(), piece, height, depth));
+						along.put(pos.asLong(), height);
 					}
 				}
 			}
@@ -600,7 +613,8 @@ final class Clay {
 			}
 			double depth;
 			if (piece.across <= inner) {
-				depth = outline.depth(piece.across, 0.5 - piece.depth);
+				double mound = mounds.computeIfAbsent(column(BlockPos.of(piece.home)), column -> mound(BlockPos.of(piece.home), outline));
+				depth = drawnOut(mound + piece.depth - 0.5, mound);
 			} else {
 				// What is left of it is drawn thinner.
 				double gone = Math.min(deep - 1.0, level * dip(piece, inner, width));
@@ -611,14 +625,13 @@ final class Clay {
 			}
 			BlockPos home = BlockPos.of(piece.home);
 			Piece shown = find(home, out(home) + piece.depth - 1 - Mth.floor(depth));
-			places.add(new Place(piece.home, shown == null ? piece : shown, 0.5 - piece.depth, depth, home));
+			places.add(new Place(piece.home, shown == null ? piece : shown, 0.5 - piece.depth, depth));
 		}
 		for (Place place : places) {
 			next.put(place.at(), place.piece());
 		}
 		keepSingles(places, next);
-		apply(next, places, moves);
-		spine = line;
+		apply(next, places, along, whole, steps);
 		raised = sunk;
 	}
 
@@ -659,19 +672,6 @@ final class Clay {
 			place.move(up.getOpposite());
 		}
 		return null;
-	}
-
-	/** Where this spot of the ground was in the last shape. */
-	private BlockPos before(double part, double x, double y) {
-		if (spine != null) {
-			for (double in = 1.0; in > 0.1; in -= 0.3) {
-				BlockPos pos = spine.at(part, x * in, y * in);
-				if (at(pos.asLong()) != null) {
-					return pos;
-				}
-			}
-		}
-		return BlockPos.containing(anchor.add(east.scale(x)).add(south.scale(y)).add(outward.scale(part * (spine == null ? 0.0 : spine.whole()))));
 	}
 
 	/** Every block that keeps something gets one place, and the block next to it fills in for it in the others. */
@@ -732,102 +732,45 @@ final class Clay {
 	}
 
 	/**
-	 * The outline of the stretched sheet, cut through its middle: a slender bell that flares out into its foot, and
-	 * then the ground around.
+	 * How thick the stretch is: a bell while it is short, and something like a rope once it is long, with a mound as its
+	 * foot that is as high as the ground rises with it.
+	 *
+	 * @param rope how thick it stays, however long it gets
+	 * @param leans the middle of the mound for every height
 	 */
-	private static final class Outline {
-		private static final double STEP = 0.5;
-		private final double whole;
-		private final double neck;
-		private final double[] across;
-		private final double[] height;
-		private final double[] wide;
-		/** From 0 on a gentle slope to 1 on a cliff. */
-		private final double[] steep;
-		private final int deep;
-		/** The nearest point for every place, by whole blocks. */
-		private final short[] nearest;
-		private final int columns;
-
-		Outline(double whole, double neck, double skirt, double width, int deep) {
-			this.deep = deep;
-			this.whole = whole;
-			this.neck = neck;
-			double fall = Math.min(0.36 * skirt, 0.3 * whole);
-			int up = Mth.ceil(whole / STEP);
-			int out = Mth.ceil(Math.max(0.0, width - skirt) / STEP) + 1;
-			wide = new double[up + 1];
-			across = new double[up + out + 1];
-			height = new double[up + out + 1];
-			for (int i = 0; i <= up; i++) {
-				double at = Math.min(whole, i * STEP);
-				double bell = neck * 2.0 / Math.PI * Math.acos(Math.sqrt(at / whole));
-				wide[i] = Math.max(THINNEST, bell + Math.max(0.0, skirt - neck) * Math.exp(-at / fall) * (1.0 - at / whole));
-				across[up - i] = i == up ? 0.0 : wide[i];
-				height[up - i] = at;
-			}
-			for (int i = 1; i <= out; i++) {
-				across[up + i] = wide[0] + i * STEP;
-			}
-			steep = new double[across.length];
-			for (int i = 0; i < across.length; i++) {
-				int from = Math.max(0, i - 2);
-				int to = Math.min(across.length - 1, i + 2);
-				double slope = (height[from] - height[to]) / Math.max(1.0E-3, across[to] - across[from]);
-				steep[i] = Mth.clamp((slope - 1.5) / 0.4, 0.0, 1.0);
-			}
-			columns = Mth.ceil(width) + 4;
-			int rows = Mth.ceil(whole) + deep + 3;
-			nearest = new short[columns * rows];
-			for (int row = 0; row < rows; row++) {
-				for (int column = 0; column < columns; column++) {
-					nearest[row * columns + column] = (short) nearest(column + 0.5, row - deep + 0.5, 0, across.length, 2);
-				}
-			}
-		}
-
-		double wide(double at) {
-			int i = (int) (at / STEP);
-			return i >= wide.length - 1 ? wide[wide.length - 1] : Mth.lerp(at / STEP - i, wide[i], wide[i + 1]);
-		}
-
-		/** Without its foot, which has to follow the ground instead of sticking out over it. */
+	private record Outline(double whole, double neck, double rope, double skirt, double top, Vec3[] leans) {
+		/** How thick the slender part is this far along. */
 		double slender(double at) {
-			double foot = Mth.clamp((at - 3.0) / (MAX_RISE - 5.0), 0.0, 1.0);
-			return Math.max(THINNEST, Mth.lerp(foot, neck * 2.0 / Math.PI * Math.acos(Math.sqrt(Mth.clamp(at / whole, 0.0, 1.0))), wide(at)));
+			double left = Mth.clamp(whole - at, 0.0, whole);
+			double bell = neck * 2.0 / Math.PI * Math.acos(Math.sqrt(Mth.clamp(at / whole, 0.0, 1.0)));
+			return Math.max(THINNEST, Math.max(bell, rope * Math.min(1.0, Math.sqrt(left / (rope * 5.0)))));
 		}
 
-		private int nearest(double x, double y, int from, int to, int step) {
-			int best = from;
-			double least = Double.MAX_VALUE;
-			for (int i = from; i < to; i += step) {
-				double away = Mth.square(across[i] - x) + Mth.square(height[i] - y);
-				if (away < least) {
-					least = away;
-					best = i;
-				}
-			}
-			return best;
+		/** How far the mound reaches out at this height. */
+		double foot(double height) {
+			double fall = Math.min(0.36 * skirt, 0.3 * top);
+			return height > top ? 0.0 : skirt * Math.exp(-height / fall) * (1.0 - height / top);
 		}
+	}
 
-		/**
-		 * How far down the old ground the block for this place was. Where it is steep that goes by the height on the
-		 * whole, so that the layers show in its sides like in a cliff. Where it is not, by how far the surface is above,
-		 * like on any hill.
-		 */
-		double depth(double x, double y) {
-			int column = Math.min(columns - 1, (int) x);
-			int row = Mth.clamp(Mth.floor(y) + deep, 0, nearest.length / columns - 1);
-			int about = nearest[row * columns + column];
-			int best = nearest(x, y, Math.max(0, about - 3), Math.min(across.length, about + 4), 1);
-			double top = height[best];
-			for (int i = best; i > 0 && across[i] > x; i--) {
-				top = height[i - 1];
+	private double fromMiddle(BlockPos pos, Vec3 middle) {
+		Vec3 from = Vec3.atCenterOf(pos).subtract(middle);
+		return Math.hypot(from.dot(east), from.dot(south));
+	}
+
+	/** How high the mound is over this place. */
+	private double mound(BlockPos pos, Outline outline) {
+		for (int height = MAX_RISE; height > 0; height--) {
+			if (fromMiddle(pos, outline.leans[height]) <= outline.foot(height - 0.5)) {
+				return height;
 			}
-			double below = Mth.clamp((top - y) / (top + deep), 0.0, 1.0);
-			double fromTip = Mth.clamp((whole - y) / (whole + deep), 0.0, 1.0);
-			return deep * Mth.lerp(steep[best], below, fromTip);
 		}
+		return 0.0;
+	}
+
+	/** Which part of the old ground is shown this far under a surface that has risen by so much. */
+	private double drawnOut(double under, double risen) {
+		return Mth.clamp(deep * under / (risen + deep), 0.0, deep);
 	}
 
 	private int countWithin(double width) {
@@ -857,22 +800,6 @@ final class Clay {
 
 	// --- moving the blocks ------------------------------------------------------------------------
 
-	/** The closest place on the way out of the ground where there was a block already, or null if it was right here or too far away. */
-	private @Nullable BlockPos start(Place place) {
-		if (homes.containsKey(place.at())) {
-			return null;
-		}
-		BlockPos.MutableBlockPos from = place.from().mutable();
-		for (int i = 0; i < 48; i++) {
-			if (at(from.asLong()) != null) {
-				// Any further and it would come loose from the blocks around it on the way.
-				return from.distSqr(BlockPos.of(place.at())) > SLIDE * SLIDE ? null : from.immutable();
-			}
-			from.move(up.getOpposite());
-		}
-		return null;
-	}
-
 	/** Someone may have changed the block since it was put there. */
 	private void check(Piece piece, long packed) {
 		BlockPos pos = BlockPos.of(packed);
@@ -885,7 +812,7 @@ final class Clay {
 		}
 	}
 
-	private void apply(Long2ObjectOpenHashMap<Piece> next, List<Place> places, List<GrabMovesPayload.Move> moves) {
+	private void apply(Long2ObjectOpenHashMap<Piece> next, List<Place> places, Long2DoubleOpenHashMap nextAlong, double nextWhole, Steps steps) {
 		// Every place that shows something else from now on.
 		LongArrayList changed = new LongArrayList();
 		for (var entry : next.long2ObjectEntrySet()) {
@@ -906,20 +833,18 @@ final class Clay {
 			}
 		}
 
-		// Where each block comes from, as far as anyone can see it.
-		List<BlockPos> starts = new ArrayList<>(places.size());
-		for (Place place : places) {
-			starts.add(start(place));
-		}
 		shape = next;
-		for (int i = 0; i < places.size(); i++) {
-			long to = places.get(i).at();
-			BlockPos from = starts.get(i);
-			Piece piece = at(to);
-			if (from != null && from.asLong() != to && piece != null && !piece.state.isAir() && isOutside(to)) {
-				moves.add(new GrabMovesPayload.Move(++lastId, from, BlockPos.of(to), piece.stateAt(to)));
+		// The end grows and shrinks block by block.
+		double longer = nextWhole - whole;
+		for (long packed : changed) {
+			if (longer > 1.0 && nextAlong.containsKey(packed)) {
+				steps.add(packed, (nextAlong.get(packed) - whole) / longer);
+			} else if (longer < -1.0 && along.containsKey(packed) && !nextAlong.containsKey(packed)) {
+				steps.add(packed, (whole - along.get(packed)) / -longer);
 			}
 		}
+		along = nextAlong;
+		whole = nextWhole;
 
 		// Everything on top that has to move, or is in the way, gets out first.
 		Long2ObjectLinkedOpenHashMap<BlockState> writes = new Long2ObjectLinkedOpenHashMap<>();
@@ -939,7 +864,6 @@ final class Clay {
 				load.at = at;
 				riding.add(load);
 				for (Rider rider : load.riders) {
-					rider.seen = rider.inWorld;
 					takeOff(rider, writes);
 				}
 			}
@@ -970,7 +894,6 @@ final class Clay {
 			Piece on = at(load.at);
 			for (Rider rider : load.riders) {
 				BlockPos place = BlockPos.of(load.at).offset(rider.offset);
-				BlockPos before = rider.at;
 				rider.at = place;
 				// Flowers only stay on the ground they grew on.
 				boolean stays = on != null && (!Ground.isOpen(rider.state) || on.state.is(load.on.state.getBlock()));
@@ -978,8 +901,8 @@ final class Clay {
 					rider.inWorld = true;
 					riderAt.put(place.asLong(), rider);
 					writes.put(place.asLong(), rider.state);
-					if (rider.seen && !(Ground.isOpen(rider.state) && before.distSqr(place) > 9.0)) {
-						moves.add(new GrabMovesPayload.Move(rider.id, before, place, rider.state));
+					if (longer > 1.0 && along.containsKey(load.at)) {
+						steps.add(place.asLong(), (along.get(load.at) - whole + longer) / longer);
 					}
 				}
 			}
@@ -1005,17 +928,6 @@ final class Clay {
 				}
 			}
 		}
-	}
-
-	/** Whether the block in this place can be seen. */
-	private boolean isOutside(long packed) {
-		for (Direction direction : Direction.values()) {
-			long side = BlockPos.offset(packed, direction);
-			if (at(side) == null && (homes.containsKey(side) || !level.getBlockState(BlockPos.of(side)).canOcclude())) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	private void takeOff(Rider rider, Long2ObjectLinkedOpenHashMap<BlockState> writes) {
