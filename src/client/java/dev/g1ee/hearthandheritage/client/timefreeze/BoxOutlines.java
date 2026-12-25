@@ -20,9 +20,6 @@ public final class BoxOutlines {
 
 	public static void draw() {
 		for (ClientFreeze.Shown shown : ClientFreeze.shown()) {
-			if (shown.flying()) {
-				continue;
-			}
 			Minecraft minecraft = Minecraft.getInstance();
 			boolean own = minecraft.player != null && shown.owner().equals(minecraft.player.getUUID()) && minecraft.options.getCameraType().isFirstPerson();
 			// Right in front of the owner's eyes, the near side would tint the whole view.

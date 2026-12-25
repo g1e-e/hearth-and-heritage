@@ -1,11 +1,9 @@
 package dev.g1ee.hearthandheritage.client.timefreeze;
 
 import dev.g1ee.hearthandheritage.client.ClientNet;
-import dev.g1ee.hearthandheritage.client.flight.ClientFlight;
 import dev.g1ee.hearthandheritage.compat.Compat;
 import dev.g1ee.hearthandheritage.network.ContraptionBlocksTakenPayload;
 import dev.g1ee.hearthandheritage.network.SwappedPayload;
-import dev.g1ee.hearthandheritage.network.FlightPayload;
 import dev.g1ee.hearthandheritage.network.FreezeAimPayload;
 import dev.g1ee.hearthandheritage.network.FreezeBoxPayload;
 import dev.g1ee.hearthandheritage.timefreeze.FreezeBox;
@@ -47,7 +45,7 @@ public final class ClientFreeze {
 	}
 
 	/** A box as it is drawn this frame, and where it would be swapped to once it is let go. */
-	public record Shown(UUID owner, FreezeBox box, @Nullable FreezeBox destination, boolean flying) {
+	public record Shown(UUID owner, FreezeBox box, @Nullable FreezeBox destination) {
 	}
 
 	private static final Map<UUID, Size> SIZES = new HashMap<>();
@@ -66,17 +64,11 @@ public final class ClientFreeze {
 
 	public static void init() {
 		ClientPlayNetworking.registerGlobalReceiver(FreezeBoxPayload.TYPE, (payload, context) -> apply(context.client(), payload));
-		ClientPlayNetworking.registerGlobalReceiver(FlightPayload.TYPE, (payload, context) -> {
-			if (context.client().level != null) {
-				ClientFlight.announce(context.client().level, payload);
-			}
-		});
 		ClientPlayNetworking.registerGlobalReceiver(SwappedPayload.TYPE, (payload, context) -> {
 			FrozenParticles.swap(context.client(), payload.box(), payload.offset());
 			payload.moved().forEach(moved -> jump(context.client(), moved));
 			if (context.client().level != null) {
 				payload.structures().forEach(structure -> TimeFreeze.SUPPORT.forEach(support -> support.jumped(context.client().level, structure.id(), structure.step())));
-				ClientFlight.depart(context.client().level, payload);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(ContraptionBlocksTakenPayload.TYPE, (payload, context) -> {
@@ -95,7 +87,6 @@ public final class ClientFreeze {
 		shown = List.of();
 		seenOffset = null;
 		FrozenVisuals.clear();
-		ClientFlight.clear();
 	}
 
 	/** Whether time stands still anywhere the player could see it. */
@@ -159,9 +150,7 @@ public final class ClientFreeze {
 		}
 		entity.setPos(moved.to());
 		entity.setOldPosAndRot();
-		FrozenVisuals.move(entity, moved.step());
 		entity.getIndirectPassengers().forEach(passenger -> {
-			FrozenVisuals.move(passenger, moved.step());
 			if (passenger.getVehicle() != null) {
 				passenger.getVehicle().positionRider(passenger);
 				passenger.setOldPosAndRot();
@@ -170,7 +159,6 @@ public final class ClientFreeze {
 	}
 
 	private static void tick(Minecraft minecraft) {
-		ClientFlight.tick();
 		ticks++;
 		ClientLevel level = minecraft.level;
 		if (level == null || TimeFreeze.boxes(level).isEmpty()) {
@@ -221,7 +209,6 @@ public final class ClientFreeze {
 
 	/** Works out where every box is drawn, before anything else of the frame. */
 	public static void beforeFrame(ClientLevel level, float partialTick) {
-		ClientFlight.beforeFrame(level, partialTick);
 		FrozenBoxes boxes = TimeFreeze.boxes(level);
 		DESTINATIONS.keySet().retainAll(AIMING);
 		if (boxes.isEmpty()) {
@@ -252,7 +239,7 @@ public final class ClientFreeze {
 				drawn = TimeGrab.selection(player.getEyePosition(partialTick), player.getViewXRot(partialTick), player.getViewYRot(partialTick),
 						Mth.lerp(partialTick, size.before, size.now));
 			}
-			now.add(new Shown(owner, drawn, destination, boxes.isFlying(owner)));
+			now.add(new Shown(owner, drawn, destination));
 		}
 		shown = now;
 		FrozenTextures.beforeFrame(level);

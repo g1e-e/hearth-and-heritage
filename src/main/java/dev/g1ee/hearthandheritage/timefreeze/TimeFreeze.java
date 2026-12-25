@@ -77,7 +77,7 @@ public final class TimeFreeze {
 		stack.add(root);
 		root.getIndirectPassengers().forEach(stack::add);
 		for (Map.Entry<UUID, FreezeBox> entry : boxes.all().entrySet()) {
-			UUID owner = boxes.maker(entry.getKey());
+			UUID owner = entry.getKey();
 			if (stack.stream().anyMatch(part -> part.getUUID().equals(owner))) {
 				continue;
 			}

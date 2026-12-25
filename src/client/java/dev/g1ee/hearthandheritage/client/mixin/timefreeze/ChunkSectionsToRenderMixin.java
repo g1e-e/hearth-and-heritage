@@ -1,13 +1,11 @@
 package dev.g1ee.hearthandheritage.client.mixin.timefreeze;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.textures.GpuSampler;
 import com.mojang.blaze3d.textures.GpuTextureView;
-import dev.g1ee.hearthandheritage.client.flight.FlyingBlocks;
 import dev.g1ee.hearthandheritage.client.timefreeze.FrozenTerrain;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
@@ -28,13 +26,6 @@ abstract class ChunkSectionsToRenderMixin {
 	@Inject(method = "renderGroup", at = @At("HEAD"))
 	private void hearthAndHeritage$prepareFrozenTextures(ChunkSectionLayerGroup group, GpuSampler sampler, CallbackInfo ci) {
 		FrozenTerrain.prepare(textureView);
-	}
-
-	/** Around all of it, because Sodium replaces the rest. */
-	@WrapMethod(method = "renderGroup")
-	private void hearthAndHeritage$flyingBlocks(ChunkSectionLayerGroup group, GpuSampler sampler, Operation<Void> original) {
-		original.call(group, sampler);
-		FlyingBlocks.draw(group, sampler);
 	}
 
 	@WrapOperation(method = "renderGroup", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderPass;setPipeline(Lcom/mojang/blaze3d/pipeline/RenderPipeline;)V"))

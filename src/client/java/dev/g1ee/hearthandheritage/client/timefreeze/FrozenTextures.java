@@ -128,7 +128,7 @@ public final class FrozenTextures {
 	}
 
 	/** A copy from when time stopped, for a texture with animations in it. */
-	public static GpuTextureView frozen(GpuTextureView view) {
+	static GpuTextureView frozen(GpuTextureView view) {
 		return ANIMATED.contains(view.texture()) ? copyOf(view) : view;
 	}
 

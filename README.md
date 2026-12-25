@@ -53,9 +53,6 @@ eventually, its own ability on the ability key.
     fly on afterwards.
   - Everything keeps its contents and data. Only bedrock and the inside of portals never move; the block tag
     `hearth_and_heritage:world_heart_immovable` lists them.
-  - After the click everything flies over: each block on its own, the front ones first, while the blocks of the
-    destination fly back below them. Time goes on in both places once all of it has landed, about one and a half to
-    three seconds after the click.
   - It also freezes [Create Fly](https://modrinth.com/mod/create-fly)'s contraptions and trains and Sable's physics
     structures. One that is wholly inside (with its bearing, or its track) moves as it is and runs on over there. A
     physics structure that is only partly inside is cut: the piece in the cube arrives as a physics structure of its
@@ -119,9 +116,8 @@ CI runs all of them on every push and keeps the client screenshots as a build ar
 
 `./gradlew runClientGameTest -PwithCreate` adds Create Fly and the tests for its contraptions and trains.
 `-PsableJar=<path to a Sable jar>` does the same for Sable. CI does not run that one: there is no official Sable for this
-Minecraft version, so it was tested with an unofficial port. `-PwithSodium` lets Sodium draw the terrain; only
-`ClientFlightTest` works with it, and CI does not run that either. Only `compat/`, `client/flight/SodiumTerrain` and the
-`mixin/create/`, `mixin/sable/` and `mixin/sodium/` packages refer to these mods.
+Minecraft version, so it was tested with an unofficial port. Only `compat/` and the `mixin/create/` and `mixin/sable/`
+packages refer to these mods.
 
 ## License
 

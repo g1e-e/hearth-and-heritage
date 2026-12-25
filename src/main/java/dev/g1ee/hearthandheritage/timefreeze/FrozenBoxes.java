@@ -20,8 +20,6 @@ public final class FrozenBoxes {
 	private final Map<UUID, FreezeBox> boxes = new LinkedHashMap<>();
 	/** Who has let go of theirs, and how far away the destination is. */
 	private final Map<UUID, Double> settled = new HashMap<>();
-	/** Boxes around something in flight after a swap, which are kept under an id of their own, and who made them. */
-	private final Map<UUID, UUID> makers = new HashMap<>();
 	private final LongSet anchors = new LongOpenHashSet();
 
 	public boolean isEmpty() {
@@ -38,21 +36,6 @@ public final class FrozenBoxes {
 
 	public void put(UUID owner, FreezeBox box) {
 		boxes.put(owner, box);
-	}
-
-	/** A box around something that is flying after a swap. */
-	public void putFlying(UUID id, UUID maker, FreezeBox box) {
-		makers.put(id, maker);
-		boxes.put(id, box);
-	}
-
-	public boolean isFlying(UUID id) {
-		return makers.containsKey(id);
-	}
-
-	/** Who made a box, and so is never frozen by it. */
-	public UUID maker(UUID id) {
-		return makers.getOrDefault(id, id);
 	}
 
 	/** The box stays where it is from now on, and its owner chooses where to swap it with. */
@@ -72,7 +55,6 @@ public final class FrozenBoxes {
 	public void remove(UUID owner) {
 		boxes.remove(owner);
 		settled.remove(owner);
-		makers.remove(owner);
 		if (boxes.isEmpty()) {
 			anchors.clear();
 		}
