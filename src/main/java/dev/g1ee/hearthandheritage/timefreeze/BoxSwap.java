@@ -3,7 +3,6 @@ package dev.g1ee.hearthandheritage.timefreeze;
 import com.mojang.logging.LogUtils;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.network.SwappedPayload;
-import dev.g1ee.hearthandheritage.network.ModNetworking;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -35,8 +34,11 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * Trades everything inside a box for everything at another place: blocks with their data, entities, and
@@ -57,9 +59,19 @@ public final class BoxSwap {
 	private final Vec3i offset;
 	/** Where the block at each place goes. Always a permutation: every block moved makes room for another. */
 	private final Long2LongMap moves = new Long2LongLinkedOpenHashMap();
+	/** Where blocks from moving structures ended up. */
+	private final LongSet added = new LongOpenHashSet();
+	private @Nullable SwappedPayload news;
 	private final LongSet chunks = new LongOpenHashSet();
 
+	/** Blocks that came out of moving structures, and where they land. */
+	private final List<Lifted> loose = new ArrayList<>();
+
 	private record Lifted(BlockPos to, BlockState state, @Nullable CompoundTag data) {
+	}
+
+	/** A block taken out of a moving structure, by where it was in there. */
+	public record Loose(BlockPos pos, BlockState state, @Nullable CompoundTag data) {
 	}
 
 	public BoxSwap(ServerLevel level, ServerPlayer player, FreezeBox box, Vec3i offset) {
@@ -70,10 +82,29 @@ public final class BoxSwap {
 		moves.defaultReturnValue(STAYS);
 	}
 
-	/** Where the block at this place went, or null if it did not move. */
-	private @Nullable BlockPos moved(BlockPos pos) {
+	public ServerLevel level() {
+		return level;
+	}
+
+	/** Around both places. */
+	public AABB area() {
+		return box.bounds().minmax(box.moved(offset).bounds());
+	}
+
+	/** Every place whose block moves. */
+	public Iterable<BlockPos> places() {
+		return () -> moves.keySet().longStream().mapToObj(BlockPos::of).iterator();
+	}
+
+	/** Where the block at this place goes, or null if it does not move. */
+	public @Nullable BlockPos moved(BlockPos pos) {
 		long to = moves.get(pos.asLong());
 		return to == STAYS ? null : BlockPos.of(to);
+	}
+
+	/** What to tell the clients, once they have the blocks. */
+	public @Nullable SwappedPayload news() {
+		return news;
 	}
 
 	/** Swaps the two places. Call {@link #settle} once time goes on again. */
@@ -83,6 +114,7 @@ public final class BoxSwap {
 		}
 		boolean stoodFree = level.noCollision(player);
 		plan();
+		TimeFreeze.SUPPORT.forEach(support -> support.prepare(this));
 		List<Entity> entities = entities();
 		List<Vec3i> steps = entities.stream().map(this::step).toList();
 		moveBlocks();
@@ -90,18 +122,18 @@ public final class BoxSwap {
 		for (int i = 0; i < entities.size(); i++) {
 			move(entities.get(i), steps.get(i));
 		}
-		SwappedPayload jumps = new SwappedPayload(box, new BlockPos(offset), entities.stream().filter(entity -> !entity.isRemoved())
-				.map(entity -> new SwappedPayload.Moved(entity.getId(), entity.position())).toList());
-		level.players().forEach(watcher -> ModNetworking.send(watcher, jumps));
-		TimeFreeze.SUPPORT.forEach(support -> support.swap(level, box, offset));
-		TimeFreeze.SUPPORT.forEach(support -> support.afterSwap(level, places(), this::moved));
+		List<SwappedPayload.Moved> jumps = new ArrayList<>();
+		for (int i = 0; i < entities.size(); i++) {
+			if (!entities.get(i).isRemoved()) {
+				jumps.add(new SwappedPayload.Moved(entities.get(i).getId(), entities.get(i).position(), new BlockPos(steps.get(i))));
+			}
+		}
+		news = new SwappedPayload(box, new BlockPos(offset), jumps);
+		TimeFreeze.SUPPORT.forEach(support -> support.afterSwap(this));
+		loose.forEach(this::putDown);
 		if (stoodFree) {
 			makeRoomForPlayer();
 		}
-	}
-
-	private Iterable<BlockPos> places() {
-		return () -> moves.keySet().longStream().mapToObj(BlockPos::of).iterator();
 	}
 
 	// --- blocks -----------------------------------------------------------------------------------
@@ -157,7 +189,7 @@ public final class BoxSwap {
 
 	private void moveBlocks() {
 		List<Lifted> lifted = new ArrayList<>();
-		List<BlockEntity> blockEntities = new ArrayList<>();
+		Map<BlockEntity, CompoundTag> blockEntities = new LinkedHashMap<>();
 		for (Long2LongMap.Entry move : moves.long2LongEntrySet()) {
 			BlockPos from = BlockPos.of(move.getLongKey());
 			BlockState state = level.getBlockState(from);
@@ -166,28 +198,65 @@ public final class BoxSwap {
 			if (entity != null) {
 				data = entity.saveWithFullMetadata(level.registryAccess());
 				repoint(data);
-				blockEntities.add(entity);
+				blockEntities.put(entity, data);
 			}
 			lifted.add(new Lifted(BlockPos.of(move.getLongValue()), state, data));
 		}
-		for (BlockEntity entity : blockEntities) {
-			TimeFreeze.SUPPORT.forEach(support -> support.beforeLift(entity));
-		}
-		blockEntities.forEach(entity -> level.removeBlockEntity(entity.getBlockPos()));
+		blockEntities.forEach((entity, data) -> TimeFreeze.SUPPORT.forEach(support -> support.beforeLift(entity, data)));
+		blockEntities.keySet().forEach(entity -> level.removeBlockEntity(entity.getBlockPos()));
 		for (Lifted block : lifted) {
 			level.setBlock(block.to, block.state, QUIETLY);
 		}
 		for (Lifted block : lifted) {
-			BlockEntity entity = block.data == null ? null : level.getBlockEntity(block.to);
-			if (entity == null) {
-				continue;
-			}
-			try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(entity.problemPath(), LOGGER)) {
-				entity.loadWithComponents(TagValueInput.create(reporter, level.registryAccess(), block.data));
-			}
-			entity.setChanged();
-			level.sendBlockUpdated(block.to, block.state, block.state, Block.UPDATE_CLIENTS);
+			load(block);
 		}
+	}
+
+	private void load(Lifted block) {
+		BlockEntity entity = block.data == null ? null : level.getBlockEntity(block.to);
+		if (entity == null) {
+			return;
+		}
+		try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(entity.problemPath(), LOGGER)) {
+			entity.loadWithComponents(TagValueInput.create(reporter, level.registryAccess(), block.data));
+		}
+		entity.setChanged();
+		level.sendBlockUpdated(block.to, block.state, block.state, Block.UPDATE_CLIENTS);
+	}
+
+	/**
+	 * Puts blocks that were taken out of a moving structure down where the swap takes them. They were not on
+	 * the grid, so they are turned to the closest right angle, and shifted together by less than a block.
+	 *
+	 * @param toWorld from places in the structure to places in the world, before the swap
+	 */
+	public void put(Collection<Loose> blocks, UnaryOperator<Vec3> toWorld) {
+		GridTurn turn = GridTurn.closest(toWorld);
+		Map<Vec3i, List<Loose>> together = new LinkedHashMap<>();
+		blocks.forEach(block -> together.computeIfAbsent(step(toWorld.apply(Vec3.atCenterOf(block.pos))), step -> new ArrayList<>()).add(block));
+		together.forEach((step, group) -> {
+			Vec3 middle = group.stream().map(block -> Vec3.atCenterOf(block.pos)).reduce(Vec3.ZERO, Vec3::add).scale(1.0 / group.size());
+			Vec3 to = toWorld.apply(middle).add(step.getX(), step.getY(), step.getZ());
+			for (Loose block : group) {
+				Vec3 at = to.add(turn.apply(Vec3.atCenterOf(block.pos).subtract(middle))).add(1.0E-4, 1.0E-4, 1.0E-4);
+				loose.add(new Lifted(BlockPos.containing(at), turn.apply(block.state), block.data));
+			}
+		});
+	}
+
+	/** At the closest place that is free. */
+	private void putDown(Lifted block) {
+		BlockPos to = BlockPos.findClosestMatch(block.to, 4, 4, pos -> level.isInWorldBounds(pos) && level.isLoaded(pos) && level.getBlockState(pos).canBeReplaced()
+				&& level.getFluidState(pos).isEmpty()).orElse(null);
+		if (to == null) {
+			BlockEntity holder = block.data == null ? null : BlockEntity.loadStatic(block.to, block.state, block.data, level.registryAccess());
+			Block.dropResources(block.state, level, block.to, holder);
+			return;
+		}
+		to = to.immutable();
+		level.setBlock(to, block.state, QUIETLY);
+		load(new Lifted(to, block.state, block.data));
+		added.add(to.asLong());
 	}
 
 	/**
@@ -254,13 +323,17 @@ public final class BoxSwap {
 	private Vec3i step(Entity entity) {
 		Boolean goes = null;
 		for (FreezeSupport support : TimeFreeze.SUPPORT) {
-			goes = goes == null ? support.goesAlong(entity, this::moved) : goes;
+			goes = goes == null ? support.goesAlong(entity) : goes;
 		}
 		if (Boolean.FALSE.equals(goes)) {
 			return Vec3i.ZERO;
 		}
-		Vec3i step = step(box, offset, middle(entity));
+		Vec3i step = step(middle(entity));
 		return Boolean.TRUE.equals(goes) && step.equals(Vec3i.ZERO) ? offset : step;
+	}
+
+	public Vec3i step(Vec3 at) {
+		return step(box, offset, at);
 	}
 
 	/** How far something without a place on the grid moves when a box is swapped. */
@@ -283,7 +356,7 @@ public final class BoxSwap {
 		if (entity.isRemoved()) {
 			return;
 		}
-		TimeFreeze.SUPPORT.forEach(support -> support.beforeMove(entity, step, this::moved));
+		TimeFreeze.SUPPORT.forEach(support -> support.beforeMove(entity, step));
 		Vec3 motion = entity.getDeltaMovement();
 		Vec3 to = entity.position().add(step.getX(), step.getY(), step.getZ());
 		if (entity instanceof ServerPlayer other) {
@@ -310,10 +383,11 @@ public final class BoxSwap {
 
 	/** Lets blocks along the edges notice their new neighbours: water flows, sand falls, torches without a wall drop. */
 	public void settle() {
-		if (moves.isEmpty()) {
+		if (moves.isEmpty() && added.isEmpty()) {
 			return;
 		}
-		LongSet edges = new LongOpenHashSet();
+		LongSet edges = new LongOpenHashSet(added);
+		added.forEach(pos -> Direction.stream().forEach(direction -> edges.add(BlockPos.of(pos).relative(direction).asLong())));
 		for (Map.Entry<Long, Long> move : moves.long2LongEntrySet()) {
 			BlockPos from = BlockPos.of(move.getKey());
 			BlockPos to = BlockPos.of(move.getValue());

@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.timefreeze;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
@@ -10,7 +11,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 
 /** What another mod needs beyond the general rules, because it moves things in its own way. */
 public interface FreezeSupport {
@@ -27,24 +27,27 @@ public interface FreezeSupport {
 	default void forEachChunk(ServerLevel level, FrozenBoxes boxes, Consumer<ChunkPos> chunks) {
 	}
 
-	/** A block entity is about to be lifted out of the world. Its data has been saved already. */
-	default void beforeLift(BlockEntity entity) {
-	}
-
-	/** Every block is in its new place. {@code moved} says where a block went, or null if it did not move. */
-	default void afterSwap(ServerLevel level, Iterable<BlockPos> places, UnaryOperator<@Nullable BlockPos> moved) {
+	/**
+	 * Before a swap moves anything. The place to take blocks out of a moving structure that is only partly
+	 * inside, and to split up what the edge of the box cuts through.
+	 */
+	default void prepare(BoxSwap swap) {
 	}
 
 	/** Whether a swap moves an entity that would not go by where its middle is; null leaves that rule. */
-	default @Nullable Boolean goesAlong(Entity entity, UnaryOperator<@Nullable BlockPos> moved) {
+	default @Nullable Boolean goesAlong(Entity entity) {
 		return null;
 	}
 
-	/** An entity is about to move by a whole number of blocks. */
-	default void beforeMove(Entity entity, Vec3i by, UnaryOperator<@Nullable BlockPos> moved) {
+	/** A block entity is about to be lifted out of the world. {@code data} is what will be loaded in the new place. */
+	default void beforeLift(BlockEntity entity, CompoundTag data) {
 	}
 
-	/** Moves what is neither block nor entity. */
-	default void swap(ServerLevel level, FreezeBox from, Vec3i by) {
+	/** An entity is about to move by a whole number of blocks. On both sides. */
+	default void beforeMove(Entity entity, Vec3i step) {
+	}
+
+	/** Every block and entity is in its new place. */
+	default void afterSwap(BoxSwap swap) {
 	}
 }

@@ -19,11 +19,13 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +60,8 @@ public final class TimeGrab {
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
+	private static final List<Runnable> NEWS = new ArrayList<>();
+
 	private static final class Session {
 		final ServerLevel level;
 		int heldTicks;
@@ -76,6 +80,8 @@ public final class TimeGrab {
 	static void init() {
 		ModNetworking.receive(FreezeAimPayload.TYPE, TimeGrab::aim);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			NEWS.forEach(Runnable::run);
+			NEWS.clear();
 			for (UUID owner : List.copyOf(SESSIONS.keySet())) {
 				ServerPlayer player = server.getPlayerList().getPlayer(owner);
 				if (player != null) {
@@ -183,20 +189,40 @@ public final class TimeGrab {
 				: offset(box, player.getEyePosition(), player.getLookAngle(), boxes.distance(player.getUUID()));
 		BoxSwap swap = new BoxSwap(session.level, player, box, offset);
 		swap.run();
+		if (swap.news() != null) {
+			tellLater(session.level, swap.news());
+		}
 		cancel(player);
 		swap.settle();
 	}
 
+	/** Freezes exactly this, as if the player had just let go of it. */
+	public static void holdForTest(ServerPlayer player, FreezeBox box) {
+		cancel(player);
+		SESSIONS.put(player.getUUID(), new Session(player.level()));
+		TimeFreeze.boxes(player.level()).put(player.getUUID(), box);
+		TimeFreeze.boxes(player.level()).settle(player.getUUID(), GAP + box.half());
+	}
+
+	public static void swapForTest(ServerPlayer player, BlockPos offset) {
+		SESSIONS.get(player.getUUID()).seenOffset = offset;
+		swap(player);
+	}
+
 	/** Lets time go on, and removes both cubes. */
-	static void cancel(ServerPlayer player) {
+	public static void cancel(ServerPlayer player) {
 		Session session = SESSIONS.remove(player.getUUID());
 		if (session == null) {
 			return;
 		}
 		TimeFreeze.boxes(session.level).remove(player.getUUID());
 		HeldTime.release(session.level);
-		FreezeBoxPayload payload = new FreezeBoxPayload(player.getUUID(), Optional.empty(), 0.0, false);
-		session.level.players().forEach(watcher -> ModNetworking.send(watcher, payload));
+		tellLater(session.level, new FreezeBoxPayload(player.getUUID(), Optional.empty(), 0.0, false));
+	}
+
+	/** At the end of the tick, when the clients have been told about changed blocks. Until then everything stays still for them. */
+	private static void tellLater(ServerLevel level, CustomPacketPayload payload) {
+		NEWS.add(() -> level.players().forEach(watcher -> ModNetworking.send(watcher, payload)));
 	}
 
 	private static void tick(ServerPlayer player) {

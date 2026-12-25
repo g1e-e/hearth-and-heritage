@@ -41,7 +41,7 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 		return context.computeOnClient(client -> TimeFreeze.boxes(client.level).distance(client.player.getUUID()));
 	}
 
-	private static int differentPixels(Path first, Path second) {
+	static int differentPixels(Path first, Path second) {
 		try (NativeImage one = NativeImage.read(Files.newInputStream(first)); NativeImage other = NativeImage.read(Files.newInputStream(second))) {
 			int different = 0;
 			// The middle of the picture, which is all inside the cube.

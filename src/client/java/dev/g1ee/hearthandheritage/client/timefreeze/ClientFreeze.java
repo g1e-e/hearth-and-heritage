@@ -1,6 +1,8 @@
 package dev.g1ee.hearthandheritage.client.timefreeze;
 
 import dev.g1ee.hearthandheritage.client.ClientNet;
+import dev.g1ee.hearthandheritage.compat.Compat;
+import dev.g1ee.hearthandheritage.network.ContraptionBlocksTakenPayload;
 import dev.g1ee.hearthandheritage.network.SwappedPayload;
 import dev.g1ee.hearthandheritage.network.FreezeAimPayload;
 import dev.g1ee.hearthandheritage.network.FreezeBoxPayload;
@@ -57,6 +59,11 @@ public final class ClientFreeze {
 		ClientPlayNetworking.registerGlobalReceiver(SwappedPayload.TYPE, (payload, context) -> {
 			FrozenParticles.swap(context.client(), payload.box(), payload.offset());
 			payload.moved().forEach(moved -> jump(context.client(), moved));
+		});
+		ClientPlayNetworking.registerGlobalReceiver(ContraptionBlocksTakenPayload.TYPE, (payload, context) -> {
+			if (context.client().level != null) {
+				Compat.taken(context.client().level.getEntity(payload.entity()), payload.blocks());
+			}
 		});
 		ClientTickEvents.START_CLIENT_TICK.register(ClientFreeze::tick);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
@@ -120,6 +127,7 @@ public final class ClientFreeze {
 		if (entity == null || entity == minecraft.player) {
 			return;
 		}
+		TimeFreeze.SUPPORT.forEach(support -> support.beforeMove(entity, moved.step()));
 		InterpolationHandler gliding = entity.getInterpolation();
 		if (gliding != null) {
 			gliding.cancel();

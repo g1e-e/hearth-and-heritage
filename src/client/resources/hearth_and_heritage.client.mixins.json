@@ -15,6 +15,7 @@
 		"timefreeze.BlockEntityRenderDispatcherMixin",
 		"timefreeze.ChunkSectionsToRenderMixin",
 		"timefreeze.ClientLevelMixin",
+		"timefreeze.LevelRendererAccessor",
 		"timefreeze.LevelRendererMixin",
 		"timefreeze.MouseHandlerMixin",
 		"timefreeze.ParticleAccessor",
