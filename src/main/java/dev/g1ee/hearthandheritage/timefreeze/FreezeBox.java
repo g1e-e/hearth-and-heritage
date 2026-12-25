@@ -33,7 +33,11 @@ public record FreezeBox(Vec3 center, Vec3 forward, Vec3 right, double half) {
 	}
 
 	public FreezeBox moved(Vec3i by) {
-		return new FreezeBox(center.add(by.getX(), by.getY(), by.getZ()), forward, right, half);
+		return moved(Vec3.atLowerCornerOf(by));
+	}
+
+	public FreezeBox moved(Vec3 by) {
+		return new FreezeBox(center.add(by), forward, right, half);
 	}
 
 	public boolean contains(double x, double y, double z) {

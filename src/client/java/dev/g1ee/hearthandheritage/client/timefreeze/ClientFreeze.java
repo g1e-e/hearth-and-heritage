@@ -51,10 +51,12 @@ public final class ClientFreeze {
 	private static final Map<UUID, Size> SIZES = new HashMap<>();
 	/** Who has the World Heart selected and a box that stays put. */
 	private static final Set<UUID> AIMING = new HashSet<>();
+	private static final Map<UUID, GlidingDestination> DESTINATIONS = new HashMap<>();
+	private static int ticks;
 	private static List<Shown> shown = List.of();
 	/** Small corrections from the server that frozen entities get once they move on. */
 	private static final Map<Entity, Runnable> CORRECTIONS = new WeakHashMap<>();
-	/** Where the player last saw their own destination. */
+	/** Where the player's own destination was in the last frame, in whole blocks. */
 	private static @Nullable BlockPos seenOffset;
 
 	private ClientFreeze() {
@@ -81,6 +83,7 @@ public final class ClientFreeze {
 	private static void reset() {
 		SIZES.clear();
 		AIMING.clear();
+		DESTINATIONS.clear();
 		shown = List.of();
 		seenOffset = null;
 		FrozenVisuals.clear();
@@ -114,6 +117,9 @@ public final class ClientFreeze {
 			return;
 		}
 		FreezeBox box = payload.box().get();
+		if (payload.distance() <= 0) {
+			DESTINATIONS.remove(owner);
+		}
 		if (payload.aiming()) {
 			AIMING.add(owner);
 		} else {
@@ -153,6 +159,7 @@ public final class ClientFreeze {
 	}
 
 	private static void tick(Minecraft minecraft) {
+		ticks++;
 		ClientLevel level = minecraft.level;
 		if (level == null || TimeFreeze.boxes(level).isEmpty()) {
 			FrozenVisuals.clear();
@@ -203,6 +210,7 @@ public final class ClientFreeze {
 	/** Works out where every box is drawn, before anything else of the frame. */
 	public static void beforeFrame(ClientLevel level, float partialTick) {
 		FrozenBoxes boxes = TimeFreeze.boxes(level);
+		DESTINATIONS.keySet().retainAll(AIMING);
 		if (boxes.isEmpty()) {
 			shown = List.of();
 			seenOffset = null;
@@ -213,20 +221,25 @@ public final class ClientFreeze {
 		for (Map.Entry<UUID, FreezeBox> entry : boxes.all().entrySet()) {
 			UUID owner = entry.getKey();
 			FreezeBox box = entry.getValue();
+			FreezeBox drawn = box;
 			Player player = level.getPlayerByUUID(owner);
 			FreezeBox destination = null;
 			if (AIMING.contains(owner) && player != null) {
-				BlockPos offset = TimeGrab.offset(box, player.getEyePosition(partialTick), player.getViewVector(partialTick), boxes.distance(owner));
-				destination = box.moved(offset);
+				Vec3 eyes = player.getEyePosition(partialTick);
+				Vec3 look = player.getViewVector(partialTick);
+				double time = ticks + partialTick;
+				GlidingDestination gliding = DESTINATIONS.computeIfAbsent(owner, key -> new GlidingDestination(box, eyes, look, boxes.distance(owner), time));
+				gliding.update(box, eyes, look, boxes.distance(owner), time);
+				destination = box.moved(gliding.shown());
 				if (player == Minecraft.getInstance().player) {
-					seenOffset = offset;
+					seenOffset = gliding.landing();
 				}
 			} else if (player != null && !boxes.isSettled(owner)) {
 				Size size = SIZES.getOrDefault(owner, new Size(box.half(), box.half()));
-				box = TimeGrab.selection(player.getEyePosition(partialTick), player.getViewXRot(partialTick), player.getViewYRot(partialTick),
+				drawn = TimeGrab.selection(player.getEyePosition(partialTick), player.getViewXRot(partialTick), player.getViewYRot(partialTick),
 						Mth.lerp(partialTick, size.before, size.now));
 			}
-			now.add(new Shown(owner, box, destination));
+			now.add(new Shown(owner, drawn, destination));
 		}
 		shown = now;
 		FrozenTextures.beforeFrame(level);

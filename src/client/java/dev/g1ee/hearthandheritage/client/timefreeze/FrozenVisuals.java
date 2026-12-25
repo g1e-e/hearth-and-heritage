@@ -19,8 +19,24 @@ import java.util.function.Supplier;
 public final class FrozenVisuals {
 	private static final Map<Entity, EntityRenderState> ENTITIES = new IdentityHashMap<>();
 	private static final Map<BlockEntity, BlockEntityRenderState> BLOCK_ENTITIES = new IdentityHashMap<>();
+	private static boolean keeping;
 
 	private FrozenVisuals() {
+	}
+
+	/** Whether what is being worked out now will be drawn again in later frames. */
+	public static boolean isKeeping() {
+		return keeping;
+	}
+
+	private static <S> S keep(Supplier<S> extract) {
+		boolean before = keeping;
+		keeping = true;
+		try {
+			return extract.get();
+		} finally {
+			keeping = before;
+		}
 	}
 
 	public static EntityRenderState entity(Entity entity, Supplier<EntityRenderState> extract) {
@@ -30,7 +46,7 @@ public final class FrozenVisuals {
 		}
 		EntityRenderState state = ENTITIES.get(entity);
 		if (state == null) {
-			state = extract.get();
+			state = keep(extract);
 			ENTITIES.put(entity, state);
 		}
 		return state;
@@ -44,7 +60,7 @@ public final class FrozenVisuals {
 		}
 		S state = (S) BLOCK_ENTITIES.get(entity);
 		if (state == null) {
-			state = extract.get();
+			state = keep(extract);
 			if (state != null) {
 				BLOCK_ENTITIES.put(entity, state);
 			}

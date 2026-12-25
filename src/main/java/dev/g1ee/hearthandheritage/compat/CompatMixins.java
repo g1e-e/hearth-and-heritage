@@ -21,7 +21,7 @@ public final class CompatMixins implements IMixinConfigPlugin {
 			return List.of();
 		}
 		return client
-				? List.of("CompilationMixin", "GlProgramMixin", "MaterialRenderStateMixin", "RailwayPacketsMixin", "StorageAccessor", "StorageMixin", "VisualizationManagerImplMixin")
+				? List.of("CompilationMixin", "GlProgramMixin", "MaterialRenderStateMixin", "RailwayPacketsMixin", "StorageAccessor", "StorageMixin", "SuperByteBufferMixin", "VisualizationManagerImplMixin")
 				: List.of("AbstractContraptionEntityMixin", "CarriageContraptionAccessor", "ContraptionAccessor", "ControlledContraptionEntityAccessor", "MountedStorageManagerAccessor", "TrainMixin");
 	}
 

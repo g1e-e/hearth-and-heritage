@@ -5,6 +5,7 @@ import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
+import dev.g1ee.hearthandheritage.client.timefreeze.ClientFreeze;
 import dev.g1ee.hearthandheritage.timefreeze.FreezeBox;
 import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
 import dev.g1ee.hearthandheritage.worldheart.TimeGrab;
@@ -16,6 +17,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -76,7 +78,11 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 
 	/** A cube along the grid. */
 	static void hold(TestServerContext server, Vec3 center, double half) {
-		server.runOnServer(s -> TimeGrab.holdForTest(s.getPlayerList().getPlayers().getFirst(), new FreezeBox(center, new Vec3(0, 0, 1), new Vec3(1, 0, 0), half)));
+		server.runOnServer(s -> hold(s, center, half));
+	}
+
+	static void hold(MinecraftServer server, Vec3 center, double half) {
+		TimeGrab.holdForTest(server.getPlayerList().getPlayers().getFirst(), new FreezeBox(center, new Vec3(0, 0, 1), new Vec3(1, 0, 0), half));
 	}
 
 	static void swap(TestServerContext server, BlockPos by) {
@@ -128,7 +134,8 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 				context.getInput().scroll(1.0);
 				context.waitTick();
 			}
-			context.waitTicks(3);
+			// The pale cube takes a moment to come to rest, and it is in the picture.
+			context.waitTicks(30);
 			check(distance(context) > near + 40, "scrolling does not push the destination away, it is at " + distance(context));
 			Path first = context.takeScreenshot("time_grab_frozen_1");
 			context.waitTicks(37);
@@ -144,6 +151,10 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 			server.runCommand("tp @a 0.5 -60 0.5 -40 -20");
 			context.waitTicks(5);
 			check(box.equals(box(context)), "the first cube still follows the player");
+			// It glides along with the camera, but stands where everything will land once that holds still.
+			context.waitTicks(30);
+			Vec3 off = context.computeOnClient(client -> ClientFreeze.shown().getFirst().destination().center()).subtract(box.center());
+			check(off.distanceTo(new Vec3(Math.round(off.x), Math.round(off.y), Math.round(off.z))) < 0.02, "the destination is not on whole blocks but " + off + " away");
 			context.takeScreenshot("time_grab_aiming");
 			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 			context.waitFor(client -> TimeFreeze.boxes(client.level).isEmpty());

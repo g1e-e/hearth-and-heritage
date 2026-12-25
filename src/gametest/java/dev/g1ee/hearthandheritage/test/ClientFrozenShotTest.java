@@ -124,14 +124,18 @@ public final class ClientFrozenShotTest implements FabricClientGameTest {
 		for (int i = 0; i < 300 && !shot; i++) {
 			shot = server.computeOnServer(s -> {
 				aim(s.overworld());
-				return isUnderWay(s.overworld());
+				boolean underWay = isUnderWay(s.overworld());
+				if (underWay) {
+					// At once, because a bolt can hit within the next tick.
+					ClientTimeGrabTest.hold(s, new Vec3(0.5, -48.2, 14.5), 12.4);
+				}
+				return underWay;
 			});
 			context.waitTick();
 		}
 		if (!shot) {
 			return "does not shoot";
 		}
-		ClientTimeGrabTest.hold(server, new Vec3(0.5, -48.2, 14.5), 12.4);
 		context.waitTicks(4);
 		Fight before = server.computeOnServer(s -> fight(s.overworld()));
 		Map<Integer, Vec3> seen = context.computeOnClient(client -> shots(client.level));
