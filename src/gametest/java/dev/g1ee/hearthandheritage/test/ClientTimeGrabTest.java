@@ -16,6 +16,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -76,7 +77,11 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 
 	/** A cube along the grid. */
 	static void hold(TestServerContext server, Vec3 center, double half) {
-		server.runOnServer(s -> TimeGrab.holdForTest(s.getPlayerList().getPlayers().getFirst(), new FreezeBox(center, new Vec3(0, 0, 1), new Vec3(1, 0, 0), half)));
+		server.runOnServer(s -> hold(s, center, half));
+	}
+
+	static void hold(MinecraftServer server, Vec3 center, double half) {
+		TimeGrab.holdForTest(server.getPlayerList().getPlayers().getFirst(), new FreezeBox(center, new Vec3(0, 0, 1), new Vec3(1, 0, 0), half));
 	}
 
 	/** Until everything has flown over and time goes on. */
