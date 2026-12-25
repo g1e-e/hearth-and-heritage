@@ -167,8 +167,13 @@ public final class TimeGrab {
 	 * cube's own tilt, so that every block lands exactly on the grid.
 	 */
 	public static BlockPos offset(FreezeBox box, Vec3 eyes, Vec3 look, double distance) {
-		Vec3 to = eyes.add(look.scale(Math.max(distance, nearest(box, look)))).subtract(box.center());
+		Vec3 to = exactOffset(box, eyes, look, distance);
 		return new BlockPos((int) Math.round(to.x), (int) Math.round(to.y), (int) Math.round(to.z));
+	}
+
+	/** The same before it is brought to whole blocks. */
+	public static Vec3 exactOffset(FreezeBox box, Vec3 eyes, Vec3 look, double distance) {
+		return eyes.add(look.scale(Math.max(distance, nearest(box, look)))).subtract(box.center());
 	}
 
 	// --- aiming -----------------------------------------------------------------------------------

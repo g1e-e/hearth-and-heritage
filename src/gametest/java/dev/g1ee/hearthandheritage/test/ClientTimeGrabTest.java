@@ -5,6 +5,7 @@ import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
+import dev.g1ee.hearthandheritage.client.timefreeze.ClientFreeze;
 import dev.g1ee.hearthandheritage.timefreeze.FreezeBox;
 import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
 import dev.g1ee.hearthandheritage.worldheart.TimeGrab;
@@ -137,7 +138,8 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 				context.getInput().scroll(1.0);
 				context.waitTick();
 			}
-			context.waitTicks(3);
+			// The pale cube takes a moment to come to rest, and it is in the picture.
+			context.waitTicks(30);
 			check(distance(context) > near + 40, "scrolling does not push the destination away, it is at " + distance(context));
 			Path first = context.takeScreenshot("time_grab_frozen_1");
 			context.waitTicks(37);
@@ -153,6 +155,10 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 			server.runCommand("tp @a 0.5 -60 0.5 -40 -20");
 			context.waitTicks(5);
 			check(box.equals(box(context)), "the first cube still follows the player");
+			// It glides along with the camera, but stands where everything will land once that holds still.
+			context.waitTicks(30);
+			Vec3 off = context.computeOnClient(client -> ClientFreeze.shown().getFirst().destination().center()).subtract(box.center());
+			check(off.distanceTo(new Vec3(Math.round(off.x), Math.round(off.y), Math.round(off.z))) < 0.02, "the destination is not on whole blocks but " + off + " away");
 			context.takeScreenshot("time_grab_aiming");
 			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 			context.waitFor(client -> TimeFreeze.boxes(client.level).isEmpty());
