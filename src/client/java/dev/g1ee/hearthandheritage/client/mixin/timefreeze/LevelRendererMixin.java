@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.g1ee.hearthandheritage.client.timefreeze.BoxOutlines;
 import dev.g1ee.hearthandheritage.client.timefreeze.ClientFreeze;
+import dev.g1ee.hearthandheritage.client.timefreeze.FrozenTextures;
 import dev.g1ee.hearthandheritage.client.timefreeze.FrozenVisuals;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -40,6 +41,16 @@ abstract class LevelRendererMixin {
 		try (Gizmos.TemporaryCollection ignored = collectPerFrameGizmos()) {
 			BoxOutlines.draw();
 		}
+	}
+
+	@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void hearthAndHeritage$drawingLevel(CallbackInfo ci) {
+		FrozenTextures.drawingLevel(true);
+	}
+
+	@Inject(method = "renderLevel", at = @At("RETURN"))
+	private void hearthAndHeritage$drewLevel(CallbackInfo ci) {
+		FrozenTextures.drawingLevel(false);
 	}
 
 	@WrapMethod(method = "extractEntity")

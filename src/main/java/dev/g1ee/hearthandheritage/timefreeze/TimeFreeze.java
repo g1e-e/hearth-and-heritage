@@ -2,7 +2,12 @@ package dev.g1ee.hearthandheritage.timefreeze;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -89,6 +94,39 @@ public final class TimeFreeze {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Shots can be faster than a box is wide, so one that is about to fly into a box is put right behind the
+	 * edge, where it freezes. Unless there is something in front of the box for it to hit.
+	 *
+	 * @return whether that happened, so that the shot does not fly on this tick
+	 */
+	public static boolean stopAtEdge(Entity entity) {
+		FrozenBoxes boxes = boxes(entity.level());
+		if (boxes.isEmpty() || !(entity instanceof Projectile shot)) {
+			return false;
+		}
+		Vec3 way = shot.getDeltaMovement();
+		Vec3 from = shot.getBoundingBox().getCenter();
+		double first = Double.NaN;
+		for (FreezeBox box : boxes.all().values()) {
+			double entry = box.entry(from, way);
+			first = Double.isNaN(first) || entry < first ? entry : first;
+		}
+		if (Double.isNaN(first)) {
+			return false;
+		}
+		Vec3 step = way.scale(first).add(way.normalize().scale(0.01));
+		Vec3 at = shot.position();
+		if (shot.level().clip(new ClipContext(at, at.add(step), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shot)).getType() != HitResult.Type.MISS
+				|| ProjectileUtil.getEntityHitResult(shot.level(), shot, at, at.add(step), shot.getBoundingBox().expandTowards(step).inflate(1.0),
+				target -> target.canBeHitByProjectile() && target != shot.getOwner() && !isFrozen(target)) != null) {
+			return false;
+		}
+		shot.setOldPosAndRot();
+		shot.setPos(at.add(step));
+		return true;
 	}
 
 	/** Before the level ticks, on both sides. */

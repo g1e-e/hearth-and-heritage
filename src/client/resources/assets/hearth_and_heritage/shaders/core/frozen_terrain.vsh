@@ -30,5 +30,5 @@ void main() {
     cylindricalVertexDistance = fog_cylindrical_distance(pos);
     vertexColor = Color * sample_lightmap(Sampler2, UV2);
     texCoord0 = UV0;
-    cameraToHere = pos;
+    cameraToHere = (ModelViewMat * vec4(pos, 1.0)).xyz;
 }

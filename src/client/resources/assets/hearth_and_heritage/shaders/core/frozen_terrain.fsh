@@ -13,7 +13,8 @@ uniform sampler2D FrozenSampler;
 #define MAX_BOXES 8
 
 struct FrozenBox {
-    vec4 center; // from the camera; w is half the length of an edge
+    // All as seen by the camera.
+    vec4 center; // w is half the length of an edge
     vec4 forward;
     vec4 right;
 };

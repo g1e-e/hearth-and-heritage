@@ -5,13 +5,16 @@ import dev.g1ee.hearthandheritage.timefreeze.FreezeBox;
 import dev.g1ee.hearthandheritage.timefreeze.FreezeSupport;
 import dev.g1ee.hearthandheritage.timefreeze.FrozenBoxes;
 import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.api.physics.PhysicsPipeline;
 import dev.ryanhcode.sable.companion.SableCompanion;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.mixinterface.plot.SubLevelContainerHolder;
+import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyHelper;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
@@ -38,12 +41,18 @@ import java.util.function.UnaryOperator;
 
 /**
  * Sable's physics structures ("sub-levels"). Their blocks are ordinary blocks of the same level, in a plot far
- * away, and a pose says where the plot is seen. Taking a block out there is all it takes: Sable itself updates
- * the mass, splits what comes apart and removes what is empty.
+ * away, and a pose says where the plot is seen. What a swap cuts out of a structure becomes a structure of its
+ * own. Sable itself updates the mass of the rest, splits what comes apart and removes what is empty.
  */
 public final class SableSupport implements FreezeSupport {
-	/** How a structure was moving when time stopped for it. */
-	private record Held(Vector3d position, Quaterniond orientation, Vector3d linear, Vector3d angular) {
+	/** Where a structure's center of mass (in its plot, and in the world) was when time stopped for it, and how it was moving. */
+	private record Held(Vector3d center, Vector3d position, Quaterniond orientation, Vector3d linear, Vector3d angular) {
+		/** Its center of mass is somewhere else once it gains or loses blocks. The blocks that stay must not move for that. */
+		void follow(Pose3dc pose) {
+			Vector3d by = new Vector3d(pose.rotationPoint()).sub(center);
+			center.set(pose.rotationPoint());
+			position.add(orientation.transform(by));
+		}
 	}
 
 	private static final Map<ServerSubLevel, Held> HELD = new IdentityHashMap<>();
@@ -105,7 +114,7 @@ public final class SableSupport implements FreezeSupport {
 		for (SubLevel one : all(level)) {
 			ServerSubLevel structure = (ServerSubLevel) one;
 			if (isFrozen(structure, boxes)) {
-				HELD.computeIfAbsent(structure, key -> new Held(new Vector3d(key.logicalPose().position()), new Quaterniond(key.logicalPose().orientation()),
+				HELD.computeIfAbsent(structure, key -> new Held(new Vector3d(key.logicalPose().rotationPoint()), new Vector3d(key.logicalPose().position()), new Quaterniond(key.logicalPose().orientation()),
 						physics.getLinearVelocity(key, new Vector3d()), physics.getAngularVelocity(key, new Vector3d())));
 				physics.resetVelocity(structure);
 				still.add(structure);
@@ -121,6 +130,7 @@ public final class SableSupport implements FreezeSupport {
 		for (ServerSubLevel structure : still) {
 			if (!structure.isRemoved()) {
 				Held held = HELD.get(structure);
+				held.follow(structure.logicalPose());
 				physics.teleport(structure, held.position, held.orientation);
 				physics.resetVelocity(structure);
 			}
@@ -140,6 +150,7 @@ public final class SableSupport implements FreezeSupport {
 		for (SubLevel structure : near(level, swap.area())) {
 			Pose3d pose = new Pose3d(structure.logicalPose());
 			Map<BlockPos, Vec3i> steps = new LinkedHashMap<>();
+			List<BlockPos> rest = new ArrayList<>();
 			Vec3i common = null;
 			boolean together = true;
 			BoundingBox3ic plot = structure.getPlot().getBoundingBox();
@@ -150,7 +161,9 @@ public final class SableSupport implements FreezeSupport {
 				Vec3i step = swap.step(pose.transformPosition(Vec3.atCenterOf(pos)));
 				together &= common == null || common.equals(step);
 				common = step;
-				if (!step.equals(Vec3i.ZERO)) {
+				if (step.equals(Vec3i.ZERO)) {
+					rest.add(pos.immutable());
+				} else {
 					steps.put(pos.immutable(), step);
 				}
 			}
@@ -163,10 +176,39 @@ public final class SableSupport implements FreezeSupport {
 			}
 			// Ask for all of them first: a tank that is split up shares its water between all its blocks.
 			steps.keySet().forEach(pos -> TimeFreeze.SUPPORT.forEach(support -> support.beforeTake(level, pos)));
-			List<BoxSwap.Loose> taken = new ArrayList<>();
-			steps.keySet().forEach(pos -> taken.add(swap.take(pos)));
-			swap.put(taken, pose::transformPosition);
+			Map<Vec3i, List<BlockPos>> parts = new LinkedHashMap<>();
+			steps.forEach((pos, step) -> parts.computeIfAbsent(step, key -> new ArrayList<>()).add(pos));
+			parts.forEach((step, blocks) -> {
+				if (hasMass(level, blocks)) {
+					WHOLE.put(cutOut((ServerSubLevel) structure, blocks), step);
+				} else {
+					swap.put(blocks.stream().map(swap::take).toList(), pose::transformPosition);
+				}
+			});
+			if (!hasMass(level, rest)) {
+				swap.put(rest.stream().map(swap::take).toList(), pose::transformPosition);
+			}
 		}
+	}
+
+	/** Sable deletes structures without it, such as a lone torch. That is put down as a block instead. */
+	private static boolean hasMass(ServerLevel level, List<BlockPos> blocks) {
+		return blocks.stream().mapToDouble(pos -> PhysicsBlockPropertyHelper.getMass(level, pos, level.getBlockState(pos))).sum() > 0;
+	}
+
+	/** Makes some of a structure's blocks a structure of their own, which stays where it is and moves on like the rest. */
+	private static ServerSubLevel cutOut(ServerSubLevel structure, List<BlockPos> blocks) {
+		ServerSubLevel part = SubLevelAssemblyHelper.assembleBlocks((ServerLevel) structure.getLevel(), blocks.getFirst(), blocks, BoundingBox3i.from(blocks).expand(1, 1, 1));
+		// Or it would be seen gliding over from the rest of the structure.
+		part.clearSplitFrom();
+		Held held = HELD.get(structure);
+		if (held != null) {
+			Vector3d position = new Vector3d(part.logicalPose().position());
+			Vector3d around = new Vector3d(held.angular).cross(new Vector3d(position).sub(held.position));
+			HELD.put(part, new Held(new Vector3d(part.logicalPose().rotationPoint()), position, new Quaterniond(part.logicalPose().orientation()),
+					around.add(held.linear), new Vector3d(held.angular)));
+		}
+		return part;
 	}
 
 	/** What is on a structure lives in its plot, and never goes by itself. */

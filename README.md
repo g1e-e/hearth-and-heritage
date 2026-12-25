@@ -49,11 +49,14 @@ eventually, its own ability on the ability key.
   - Left click: everything in the two places trades places, both cubes go away and time goes on.
   - Letting go of right click within 5 ticks cancels. So does left clicking right away, since the copy starts on
     top of the cube. Holding right click again replaces the cube. A cube stays when you select something else.
+  - Arrows, fireballs and other shots hang in the air inside, also ones that fly in from outside. They move along and
+    fly on afterwards.
   - Everything keeps its contents and data. Only bedrock and the inside of portals never move; the block tag
     `hearth_and_heritage:world_heart_immovable` lists them.
   - It also freezes [Create Fly](https://modrinth.com/mod/create-fly)'s contraptions and trains and Sable's physics
-    structures. One that is wholly inside (with its bearing, or its track) moves as it is and runs on over there. From
-    one that is only partly inside, the swap takes just the blocks in the cube, turned to the closest right angle.
+    structures. One that is wholly inside (with its bearing, or its track) moves as it is and runs on over there. A
+    physics structure that is only partly inside is cut: the piece in the cube arrives as a physics structure of its
+    own. From a contraption or train, the swap takes just the blocks in the cube, turned to the closest right angle.
     A train's wheels come last. Both mods are optional.
 
 ## Config

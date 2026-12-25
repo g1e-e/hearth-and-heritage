@@ -15,13 +15,13 @@ public final class CompatMixins implements IMixinConfigPlugin {
 	public List<String> getMixins() {
 		boolean client = mixinPackage.contains(".client.");
 		if (mixinPackage.endsWith(".sable")) {
-			return !Compat.SABLE ? List.of() : client ? List.of("ClientSubLevelMixin") : List.of("ServerSubLevelMixin", "SubLevelPhysicsSystemMixin");
+			return !Compat.SABLE ? List.of() : client ? List.of("ClientSubLevelMixin") : List.of("ServerSubLevelMixin", "SubLevelContainerMixin", "SubLevelPhysicsSystemMixin");
 		}
 		if (!Compat.CREATE) {
 			return List.of();
 		}
 		return client
-				? List.of("RailwayPacketsMixin", "StorageAccessor", "StorageMixin", "VisualizationManagerImplMixin")
+				? List.of("CompilationMixin", "GlProgramMixin", "MaterialRenderStateMixin", "RailwayPacketsMixin", "StorageAccessor", "StorageMixin", "VisualizationManagerImplMixin")
 				: List.of("AbstractContraptionEntityMixin", "CarriageContraptionAccessor", "ContraptionAccessor", "ControlledContraptionEntityAccessor", "MountedStorageManagerAccessor", "TrainMixin");
 	}
 

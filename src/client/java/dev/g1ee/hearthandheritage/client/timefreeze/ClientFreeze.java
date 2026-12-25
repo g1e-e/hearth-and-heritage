@@ -21,15 +21,19 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * The client's copy of the boxes in which time stands still. While a box still follows its owner, it is
@@ -48,6 +52,8 @@ public final class ClientFreeze {
 	/** Who has the World Heart selected and a box that stays put. */
 	private static final Set<UUID> AIMING = new HashSet<>();
 	private static List<Shown> shown = List.of();
+	/** Small corrections from the server that frozen entities get once they move on. */
+	private static final Map<Entity, Runnable> CORRECTIONS = new WeakHashMap<>();
 	/** Where the player last saw their own destination. */
 	private static @Nullable BlockPos seenOffset;
 
@@ -131,6 +137,7 @@ public final class ClientFreeze {
 			return;
 		}
 		TimeFreeze.SUPPORT.forEach(support -> support.beforeMove(entity, moved.step()));
+		CORRECTIONS.remove(entity);
 		InterpolationHandler gliding = entity.getInterpolation();
 		if (gliding != null) {
 			gliding.cancel();
@@ -162,6 +169,35 @@ public final class ClientFreeze {
 		FrozenVisuals.purge(level);
 	}
 
+	/** Whether a frozen entity stays where it is seen for now, although the server has it slightly elsewhere. */
+	public static boolean correctLater(Entity entity, Optional<Vec3> position, Optional<Float> yRot, Optional<Float> xRot) {
+		// Those that glide to where the server has them only do so while they tick.
+		if (!entity.level().isClientSide() || entity.getInterpolation() != null || !TimeFreeze.isFrozen(entity)
+				|| position.isPresent() && position.get().distanceTo(entity.position()) > 2.0) {
+			return false;
+		}
+		// Only the values, because the entity itself would keep the entry alive.
+		WeakReference<Entity> same = new WeakReference<>(entity);
+		Runnable earlier = position.isPresent() && yRot.isPresent() ? null : CORRECTIONS.get(entity);
+		CORRECTIONS.put(entity, () -> {
+			if (earlier != null) {
+				earlier.run();
+			}
+			if (same.get() instanceof Entity later) {
+				later.moveOrInterpolateTo(position, yRot, xRot);
+			}
+		});
+		return true;
+	}
+
+	/** Before an entity ticks, so once it is not frozen any more. */
+	public static void correctNow(Entity entity) {
+		Runnable correction = CORRECTIONS.isEmpty() ? null : CORRECTIONS.remove(entity);
+		if (correction != null) {
+			correction.run();
+		}
+	}
+
 	// --- each frame -------------------------------------------------------------------------------
 
 	/** Works out where every box is drawn, before anything else of the frame. */
@@ -170,6 +206,7 @@ public final class ClientFreeze {
 		if (boxes.isEmpty()) {
 			shown = List.of();
 			seenOffset = null;
+			FrozenTextures.beforeFrame(level);
 			return;
 		}
 		List<Shown> now = new ArrayList<>();
@@ -192,6 +229,7 @@ public final class ClientFreeze {
 			now.add(new Shown(owner, box, destination));
 		}
 		shown = now;
+		FrozenTextures.beforeFrame(level);
 	}
 
 	public static List<Shown> shown() {

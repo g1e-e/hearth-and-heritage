@@ -67,6 +67,25 @@ public record FreezeBox(Vec3 center, Vec3 forward, Vec3 right, double half) {
 		return new AABB(center.x - x, center.y - y, center.z - z, center.x + x, center.y + y, center.z + z);
 	}
 
+	/** How much of the way from one place to another is left behind on getting in, from 0 to 1. NaN if it does not lead in. */
+	public double entry(Vec3 from, Vec3 way) {
+		double in = 0;
+		double out = 1;
+		for (Vec3 axis : new Vec3[]{forward, right, up()}) {
+			double start = from.subtract(center).dot(axis);
+			double speed = way.dot(axis);
+			if (Math.abs(speed) < 1.0E-9) {
+				if (Math.abs(start) > half) {
+					return Double.NaN;
+				}
+				continue;
+			}
+			in = Math.max(in, (-Math.signum(speed) * half - start) / speed);
+			out = Math.min(out, (Math.signum(speed) * half - start) / speed);
+		}
+		return in <= out ? in : Double.NaN;
+	}
+
 	/** Whether any part of a box lies inside: true unless some axis separates the two. */
 	public boolean intersects(AABB box) {
 		if (!bounds().intersects(box)) {

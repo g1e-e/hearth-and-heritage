@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** The World Heart's grab on Sable's physics structures. Only loaded when Sable is there. */
@@ -43,8 +45,12 @@ final class SableGrabTest {
 
 	/** The blocks of all structures around, by where Sable keeps them. */
 	private static Map<BlockPos, BlockState> moving(ServerLevel level) {
+		return moving(level, SableSupport.all(level));
+	}
+
+	private static Map<BlockPos, BlockState> moving(ServerLevel level, List<SubLevel> structures) {
 		Map<BlockPos, BlockState> blocks = new HashMap<>();
-		for (SubLevel structure : SableSupport.all(level)) {
+		for (SubLevel structure : structures) {
 			var plot = structure.getPlot().getBoundingBox();
 			for (BlockPos pos : BlockPos.betweenClosed(plot.minX(), plot.minY(), plot.minZ(), plot.maxX(), plot.maxY(), plot.maxZ())) {
 				if (!structure.isRemoved() && !level.getBlockState(pos).isAir()) {
@@ -57,6 +63,19 @@ final class SableGrabTest {
 
 	private static int structures(Level level) {
 		return SableSupport.all(level).size();
+	}
+
+	/** Where the chest is seen, which is in the piece that is cut out. */
+	private static Vec3 corner(Level level) {
+		for (SubLevel structure : SableSupport.all(level)) {
+			var plot = structure.getPlot().getBoundingBox();
+			for (BlockPos pos : BlockPos.betweenClosed(plot.minX(), plot.minY(), plot.minZ(), plot.maxX(), plot.maxY(), plot.maxZ())) {
+				if (level.getBlockState(pos).is(Blocks.CHEST)) {
+					return structure.logicalPose().transformPosition(Vec3.atCenterOf(pos));
+				}
+			}
+		}
+		throw new AssertionError("no chest in any structure");
 	}
 
 	private static Contents contents(ServerLevel level) {
@@ -90,7 +109,11 @@ final class SableGrabTest {
 	}
 
 	private static Vec3 position(Level level) {
-		var at = SableSupport.all(level).getFirst().logicalPose().position();
+		return position(SableSupport.all(level).getFirst());
+	}
+
+	private static Vec3 position(SubLevel structure) {
+		var at = structure.logicalPose().position();
 		return new Vec3(at.x(), at.y(), at.z());
 	}
 
@@ -109,6 +132,8 @@ final class SableGrabTest {
 				for (BlockPos pos : BlockPos.betweenClosed(CORNER, CORNER.offset(8, 1, 8))) {
 					level.setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
 				}
+				// Its texture moves, and is not where the world has it.
+				BlockPos.betweenClosed(CORNER.offset(2, 0, 0), CORNER.offset(6, 0, 2)).forEach(pos -> level.setBlockAndUpdate(pos, Blocks.MAGMA_BLOCK.defaultBlockState()));
 				level.setBlockAndUpdate(CORNER.offset(0, 2, 0), Blocks.CHEST.defaultBlockState());
 				level.setBlockAndUpdate(CORNER.offset(8, 2, 8), Blocks.BARREL.defaultBlockState());
 				level.setBlockAndUpdate(CORNER.offset(4, 2, 4), Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 2));
@@ -142,15 +167,29 @@ final class SableGrabTest {
 			check(assembled.equals(before), "counted wrong once assembled: " + before + ", " + assembled);
 			context.takeScreenshot("sable_before");
 
-			// A bite out of it: the rest stays a structure.
-			ClientTimeGrabTest.hold(server, new Vec3(-3.0, -57.0, 11.0), 3.5);
+			// A bite out of it: both the piece and the rest are structures.
+			Vec3i away = new Vec3i(-16, 12, 0);
+			ClientTimeGrabTest.hold(server, new Vec3(-3.0, -56.4, 10.9), 3.5);
 			context.waitTicks(5);
-			ClientTimeGrabTest.swap(server, new BlockPos(0, 12, 0));
-			context.waitTicks(30);
-			int rest = server.computeOnServer(s -> moving(s.overworld()).size());
+			Vec3 uncut = server.computeOnServer(s -> corner(s.overworld()));
+			ClientTimeGrabTest.swap(server, new BlockPos(away));
+			context.waitTicks(2);
+			context.takeScreenshot("sable_cut");
+			Vec3 cut = server.computeOnServer(s -> corner(s.overworld()));
+			Vec3 cutSeen = context.computeOnClient(client -> corner(client.level));
+			HearthAndHeritage.LOGGER.info("Structure cut: the chest went from {} to {}, seen at {}", uncut, cut, cutSeen);
+			check(server.computeOnServer(s -> structures(s.overworld())) == 2, "there are " + server.computeOnServer(s -> structures(s.overworld())) + " structures after the cut");
+			check(cut.distanceTo(uncut.add(Vec3.atLowerCornerOf(away))) < 0.7, "the piece went from " + uncut + " to " + cut);
+			check(cutSeen.distanceTo(cut) < 0.7, "the client has the piece at " + cutSeen);
+			context.waitTicks(40);
+			Vec3 fallen = server.computeOnServer(s -> corner(s.overworld()));
+			check(fallen.y < cut.y - 8, "the piece hangs in the air at " + fallen);
+			int all = server.computeOnServer(s -> moving(s.overworld()).size());
+			int rest = server.computeOnServer(s -> moving(s.overworld(), List.of(SableSupport.all(s.overworld()).getFirst())).size());
 			Contents bite = server.computeOnServer(s -> contents(s.overworld()));
-			HearthAndHeritage.LOGGER.info("Structure after a bite: {}, {}", rest, bite);
+			HearthAndHeritage.LOGGER.info("Structure after a bite: {} of {}, {}, the piece fell to {}", rest, all, bite, fallen);
 			context.takeScreenshot("sable_bite");
+			check(all == whole, "of " + whole + " blocks, " + all + " still belong to a structure");
 			check(rest > 60 && rest < whole, "a small cube left " + rest + " of " + whole);
 			check(bite.equals(before), "had " + before + ", now " + bite);
 			checkSynced(context, server);
@@ -170,9 +209,51 @@ final class SableGrabTest {
 			context.waitTicks(40);
 			context.takeScreenshot("sable_after");
 			Contents after = server.computeOnServer(s -> contents(s.overworld()));
-			check(server.computeOnServer(s -> moving(s.overworld()).size()) == rest, "it lost blocks on the way");
+			check(server.computeOnServer(s -> moving(s.overworld()).size()) == all, "it lost blocks on the way");
 			check(after.equals(before), "had " + before + ", now " + after);
 			checkSynced(context, server);
+
+			// A comb with a torch on it. Without its back it falls into 15 pieces, more than Sable can take at once by itself.
+			BlockPos comb = new BlockPos(-24, -60, 28);
+			server.runOnServer(s -> {
+				for (int i = 0; i < 29; i++) {
+					s.overworld().setBlockAndUpdate(comb.offset(i, 4, 0), Blocks.STONE.defaultBlockState());
+					if (i % 2 == 0) {
+						s.overworld().setBlockAndUpdate(comb.offset(i, 3, 0), Blocks.STONE.defaultBlockState());
+						s.overworld().setBlockAndUpdate(comb.offset(i, 2, 0), Blocks.STONE.defaultBlockState());
+					}
+				}
+				s.overworld().setBlockAndUpdate(comb.offset(14, 5, 0), Blocks.TORCH.defaultBlockState());
+			});
+			Contents whole2 = server.computeOnServer(s -> contents(s.overworld()));
+			int others = server.computeOnServer(s -> structures(s.overworld()));
+			server.runCommand("sable assemble area -24 -58 28 4 -55 28");
+			context.waitTicks(1);
+			ClientTimeGrabTest.hold(server, Vec3.atCenterOf(comb.offset(14, 14, 0)).add(0, 3.6, 0), 14.4);
+			context.waitTicks(3);
+			ClientTimeGrabTest.swap(server, new BlockPos(0, 6, 0));
+			context.waitTicks(25);
+			int pieces = server.computeOnServer(s -> structures(s.overworld())) - others;
+			Contents combed = server.computeOnServer(s -> contents(s.overworld()));
+			HearthAndHeritage.LOGGER.info("Structure of a comb: {} pieces, {} and then {}", pieces, whole2, combed);
+			context.takeScreenshot("sable_comb");
+			check(pieces == 16, "the comb is in " + pieces + " pieces");
+			check(combed.equals(whole2), "had " + whole2 + ", now " + combed);
+
+			// All but the torch: Sable would delete what is left.
+			server.runCommand("setblock 20 -58 28 stone");
+			server.runCommand("setblock 20 -57 28 torch");
+			context.waitTicks(2);
+			whole2 = server.computeOnServer(s -> contents(s.overworld()));
+			server.runCommand("sable assemble area 20 -58 28 20 -57 28");
+			context.waitTicks(1);
+			ClientTimeGrabTest.hold(server, new Vec3(20.5, -58.5, 28.5), 1.2);
+			context.waitTicks(3);
+			ClientTimeGrabTest.swap(server, new BlockPos(6, 4, 0));
+			context.waitTicks(10);
+			combed = server.computeOnServer(s -> contents(s.overworld()));
+			// It is in the air now, so it may have dropped.
+			check(combed.blocks() + combed.dropped() == whole2.blocks() + whole2.dropped(), "had " + whole2 + ", now " + combed);
 			context.runOnClient(client -> client.options.hideGui = false);
 		}
 	}
