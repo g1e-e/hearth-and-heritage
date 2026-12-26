@@ -32,7 +32,7 @@ import static dev.g1ee.hearthandheritage.test.TestHelpers.remove;
  * Hearth, reverting and death.
  */
 public final class KindlingGameTests {
-	private static ServerPlayer kindling(GameTestHelper helper) {
+	static ServerPlayer kindling(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		Kindling.addOwnerForTest(player.getUUID());
 		HeritageServer.joinForTest(player);
@@ -41,7 +41,7 @@ public final class KindlingGameTests {
 		return player;
 	}
 
-	private static ServerPlayer hearth(GameTestHelper helper, Artifact attuned) {
+	static ServerPlayer hearth(GameTestHelper helper, Artifact attuned) {
 		ServerPlayer player = kindling(helper);
 		equip(player, 0, attuned.item());
 		KindlingServer.addProgressForTest(player, attuned, KindlingServer.requiredTicks(attuned));
@@ -54,7 +54,7 @@ public final class KindlingGameTests {
 	}
 
 	/** Places an item with the mouse, as a player would. */
-	private static void equip(ServerPlayer player, int artifactSlot, Item item) {
+	static void equip(ServerPlayer player, int artifactSlot, Item item) {
 		player.inventoryMenu.setCarried(new ItemStack(item));
 		player.inventoryMenu.clicked(slot(player, artifactSlot), 0, ContainerInput.PICKUP, player);
 		player.getInventory().placeItemBackInInventory(player.inventoryMenu.getCarried());
@@ -65,7 +65,7 @@ public final class KindlingGameTests {
 		return Kindling.equipped(player).getItem(artifactSlot).is(item);
 	}
 
-	private static void tap(ServerPlayer player, int slot, InputButton button) {
+	static void tap(ServerPlayer player, int slot, InputButton button) {
 		AbilityServer.inputForTest(player, slot, button, true, 0);
 		AbilityServer.inputForTest(player, slot, button, false, 0);
 	}

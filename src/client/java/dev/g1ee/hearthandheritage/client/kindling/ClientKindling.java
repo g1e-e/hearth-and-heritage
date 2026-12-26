@@ -1,6 +1,7 @@
 package dev.g1ee.hearthandheritage.client.kindling;
 
 import dev.g1ee.hearthandheritage.client.ClientNet;
+import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritage;
 import dev.g1ee.hearthandheritage.client.heritage.HeritageHudButton;
@@ -42,6 +43,11 @@ public final class ClientKindling {
 			@Override
 			public Optional<Identifier> attuned() {
 				return state.attuned();
+			}
+
+			@Override
+			public int selectedSlot() {
+				return ClientAbilities.awakening() == Kindling.AWAKENING ? ClientAbilities.selectedSlot() : -1;
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(KindlingSyncPayload.TYPE, (payload, context) -> apply(payload));

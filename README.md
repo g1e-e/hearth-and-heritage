@@ -58,6 +58,9 @@ eventually, its own ability on the ability key.
     own. From a contraption or train, the swap takes just the blocks in the cube, turned to the closest right angle.
     A train's wheels come last. Both mods are optional.
 
+  Its passive: hunger and saturation stay at their maximum, and you can still eat without being hungry.
+  Right click always makes a cube while the World Heart is selected, so eating takes being attuned and not having it selected.
+
 ## Config
 
 `config/hearth_and_heritage.json`, created on first start:

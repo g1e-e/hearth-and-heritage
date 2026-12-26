@@ -2,8 +2,10 @@ package dev.g1ee.hearthandheritage.test;
 
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
+import dev.g1ee.hearthandheritage.client.kindling.ClientKindling;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
+import dev.g1ee.hearthandheritage.kindling.KindlingServer;
 import dev.g1ee.hearthandheritage.worldheart.WorldHeart;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -17,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -51,6 +54,25 @@ public final class ClientWorldHeartTest implements FabricClientGameTest {
 			BeaconRenderer.extract(beacon, state, 0.0F, Vec3.ZERO);
 			return state.sections.stream().map(BeaconRenderState.Section::color).toList();
 		});
+	}
+
+	/** Holds the use key with bread in hand until one is eaten, or for longer than eating takes. */
+	private static boolean eatsBread(ClientGameTestContext context, TestSingleplayerContext world) {
+		world.getServer().runOnServer(s -> s.getPlayerList().getPlayers().getFirst().getInventory().setItem(0, new ItemStack(Items.BREAD, 5)));
+		context.waitTicks(3);
+		context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		context.waitTicks(10);
+		boolean started = context.computeOnClient(client -> client.player.isUsingItem());
+		if (started) {
+			context.takeScreenshot("world_heart_eating_while_full");
+		}
+		context.waitTicks(30);
+		context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		context.waitTicks(3);
+		int left = world.getServer().computeOnServer(s -> s.getPlayerList().getPlayers().getFirst().getInventory().getItem(0).getCount());
+		world.getServer().runOnServer(s -> s.getPlayerList().getPlayers().getFirst().getInventory().clearContent());
+		context.waitTicks(3);
+		return started && left == 4;
 	}
 
 	@Override
@@ -125,6 +147,7 @@ public final class ClientWorldHeartTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			context.takeScreenshot("world_heart_equipped");
 			context.setScreen(() -> null);
+			check(!eatsBread(context, world), "ate while full without awakening");
 			context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
 			context.waitFor(client -> ClientAbilities.awakening() != null);
 			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
@@ -132,6 +155,19 @@ public final class ClientWorldHeartTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			check(context.computeOnClient(client -> ClientAbilities.awakening() != null), "clicking ended the awakening");
 			context.takeScreenshot("world_heart_awakened");
+
+			// The grab has the use key, also with food in hand. A short click lets go of the cube again.
+			check(!eatsBread(context, world), "ate instead of grabbing");
+			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+			context.waitTicks(5);
+
+			// Never hungry: once attuned, eating works while full.
+			context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
+			context.waitFor(client -> ClientAbilities.awakening() == null);
+			server.runOnServer(s -> KindlingServer.addProgressForTest(s.getPlayerList().getPlayers().getFirst(), WorldHeart.ARTIFACT,
+					KindlingServer.requiredTicks(WorldHeart.ARTIFACT)));
+			context.waitFor(client -> ClientKindling.isHearth());
+			check(eatsBread(context, world), "could not eat while full and attuned");
 		}
 	}
 }
