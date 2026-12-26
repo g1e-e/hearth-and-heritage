@@ -73,18 +73,16 @@ public final class TimeFreeze {
 			return false;
 		}
 		Entity root = entity.getRootVehicle();
-		List<Entity> stack = new ArrayList<>();
-		stack.add(root);
-		root.getIndirectPassengers().forEach(stack::add);
+		List<Entity> stack = root.isVehicle() ? root.getSelfAndPassengers().toList() : List.of(root);
 		for (Map.Entry<UUID, FreezeBox> entry : boxes.all().entrySet()) {
-			UUID owner = entry.getKey();
-			if (stack.stream().anyMatch(part -> part.getUUID().equals(owner))) {
-				continue;
-			}
+			boolean inside = false;
+			boolean owned = false;
 			for (Entity part : stack) {
-				if (entry.getValue().intersects(part.getBoundingBox())) {
-					return true;
-				}
+				owned |= part.getUUID().equals(entry.getKey());
+				inside |= entry.getValue().intersects(part.getBoundingBox());
+			}
+			if (inside && !owned) {
+				return true;
 			}
 		}
 		// What lives inside another mod's structure is found by the block it is at.

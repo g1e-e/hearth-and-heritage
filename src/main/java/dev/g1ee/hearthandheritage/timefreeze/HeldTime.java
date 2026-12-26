@@ -119,7 +119,9 @@ public final class HeldTime {
 	}
 
 	/** Blocks trade places, and what is held for them goes along. */
-	static void move(ServerLevel level, LongSet chunks, UnaryOperator<BlockPos> moved) {
+	static void move(ServerLevel level, List<AABB> places, UnaryOperator<BlockPos> moved) {
+		LongSet chunks = new LongOpenHashSet();
+		places.forEach(place -> forEachChunk(place, chunks));
 		List<Runnable> back = new ArrayList<>();
 		for (long chunk : chunks) {
 			move(level.getBlockTicks(), chunk, moved, back);

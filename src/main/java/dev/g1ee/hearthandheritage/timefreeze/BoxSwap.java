@@ -2,9 +2,6 @@ package dev.g1ee.hearthandheritage.timefreeze;
 
 import com.mojang.logging.LogUtils;
 import dev.g1ee.hearthandheritage.network.SwappedPayload;
-import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2LongMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
@@ -19,7 +16,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -48,19 +44,19 @@ public final class BoxSwap {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	/** Only tells the clients: nothing drops, pops off or reacts while half of it is still missing. */
 	private static final int QUIETLY = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
-	private static final long STAYS = Long.MIN_VALUE;
 
 	private final ServerLevel level;
 	private final ServerPlayer player;
 	private final FreezeBox box;
 	private final Vec3i offset;
-	/** Where the block at each place goes. Always a permutation: every block moved makes room for another. */
-	private final Long2LongMap moves = new Long2LongLinkedOpenHashMap();
+	/** Every place whose block moves. */
+	private final List<BlockPos> places = new ArrayList<>();
+	/** Whether some block in one of the two places has to stay. */
+	private boolean someStay;
 	private final List<SwappedPayload.Structure> structures = new ArrayList<>();
 	/** Where blocks from moving structures ended up. */
 	private final LongSet added = new LongOpenHashSet();
 	private @Nullable SwappedPayload news;
-	private final LongSet chunks = new LongOpenHashSet();
 
 	/** Blocks that came out of moving structures, and where they land. */
 	private final List<Lifted> loose = new ArrayList<>();
@@ -77,7 +73,6 @@ public final class BoxSwap {
 		this.player = player;
 		this.box = box;
 		this.offset = offset;
-		moves.defaultReturnValue(STAYS);
 	}
 
 	public ServerLevel level() {
@@ -91,13 +86,33 @@ public final class BoxSwap {
 
 	/** Every place whose block moves. */
 	public Iterable<BlockPos> places() {
-		return () -> moves.keySet().longStream().mapToObj(BlockPos::of).iterator();
+		return places;
 	}
 
 	/** Where the block at this place goes, or null if it does not move. */
 	public @Nullable BlockPos moved(BlockPos pos) {
-		long to = moves.get(pos.asLong());
-		return to == STAYS ? null : BlockPos.of(to);
+		boolean inside = box.contains(pos);
+		if (!inside && !box.contains(pos.subtract(offset)) || someStay && !isMovable(pos)) {
+			return null;
+		}
+		// Whatever cannot be moved is skipped, and what was meant to go there takes the next place.
+		BlockPos to = next(pos, inside);
+		while (someStay && !isMovable(to)) {
+			to = next(to, box.contains(to));
+		}
+		return to.equals(pos) ? null : to;
+	}
+
+	/** Where a block goes if every block can be moved. Always a permutation: every block moved makes room for another. */
+	private BlockPos next(BlockPos from, boolean inside) {
+		if (inside) {
+			return from.offset(offset);
+		}
+		BlockPos to = from.subtract(offset);
+		for (BlockPos before = to.subtract(offset); box.contains(before); before = before.subtract(offset)) {
+			to = before;
+		}
+		return to;
 	}
 
 	/** Tells the clients that a structure of another mod is somewhere else all at once. */
@@ -116,12 +131,12 @@ public final class BoxSwap {
 			return;
 		}
 		boolean stoodFree = level.noCollision(player);
-		plan();
+		findPlaces();
 		TimeFreeze.SUPPORT.forEach(support -> support.prepare(this));
 		List<Entity> entities = entities();
 		List<Vec3i> steps = entities.stream().map(this::step).toList();
 		moveBlocks();
-		HeldTime.move(level, chunks, this::moved);
+		HeldTime.move(level, List.of(box.bounds(), box.moved(offset).bounds()), this::moved);
 		for (int i = 0; i < entities.size(); i++) {
 			move(entities.get(i), steps.get(i));
 		}
@@ -146,56 +161,29 @@ public final class BoxSwap {
 		return level.isInWorldBounds(pos) && level.isLoaded(pos) && level.mayInteract(player, pos);
 	}
 
-	private void plan() {
+	private void findPlaces() {
 		AABB bounds = box.bounds();
-		LongSet inside = new LongOpenHashSet();
 		for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(bounds.minX), Mth.floor(bounds.minY), Mth.floor(bounds.minZ),
 				Mth.floor(bounds.maxX), Mth.floor(bounds.maxY), Mth.floor(bounds.maxZ))) {
 			if (box.contains(pos)) {
-				inside.add(pos.asLong());
-			}
-		}
-		LongSet movable = new LongOpenHashSet();
-		LongArrayList places = new LongArrayList();
-		for (long packed : inside) {
-			BlockPos pos = BlockPos.of(packed);
-			for (BlockPos place : new BlockPos[]{pos, pos.offset(offset)}) {
-				if (!movable.contains(place.asLong()) && isMovable(place)) {
-					movable.add(place.asLong());
-					places.add(place.asLong());
+				BlockPos there = pos.offset(offset);
+				places.add(pos.immutable());
+				// Where the two places overlap, it comes up as part of the first.
+				if (!box.contains(there)) {
+					places.add(there);
 				}
 			}
 		}
-		for (long from : places) {
-			// Whatever cannot be moved is skipped, and what was meant to go there takes the next place.
-			long to = next(from, inside);
-			while (!movable.contains(to)) {
-				to = next(to, inside);
-			}
-			if (to != from) {
-				moves.put(from, to);
-				chunks.add(ChunkPos.pack(BlockPos.of(from)));
-			}
+		someStay = !places.stream().allMatch(this::isMovable);
+		if (someStay) {
+			places.removeIf(place -> moved(place) == null);
 		}
-	}
-
-	private long next(long from, LongSet inside) {
-		BlockPos pos = BlockPos.of(from);
-		if (inside.contains(from)) {
-			return pos.offset(offset).asLong();
-		}
-		BlockPos to = pos.subtract(offset);
-		while (inside.contains(to.subtract(offset).asLong())) {
-			to = to.subtract(offset);
-		}
-		return to.asLong();
 	}
 
 	private void moveBlocks() {
 		List<Lifted> lifted = new ArrayList<>();
 		Map<BlockEntity, CompoundTag> blockEntities = new LinkedHashMap<>();
-		for (Long2LongMap.Entry move : moves.long2LongEntrySet()) {
-			BlockPos from = BlockPos.of(move.getLongKey());
+		for (BlockPos from : places) {
 			BlockState state = level.getBlockState(from);
 			BlockEntity entity = state.hasBlockEntity() ? level.getBlockEntity(from) : null;
 			CompoundTag data = null;
@@ -204,7 +192,7 @@ public final class BoxSwap {
 				repoint(data);
 				blockEntities.put(entity, data);
 			}
-			lifted.add(new Lifted(BlockPos.of(move.getLongValue()), state, data));
+			lifted.add(new Lifted(moved(from), state, data));
 		}
 		blockEntities.forEach((entity, data) -> TimeFreeze.SUPPORT.forEach(support -> support.beforeLift(entity, data)));
 		blockEntities.keySet().forEach(entity -> level.removeBlockEntity(entity.getBlockPos()));
@@ -408,18 +396,20 @@ public final class BoxSwap {
 
 	/** Lets blocks along the edges notice their new neighbours: water flows, sand falls, torches without a wall drop. */
 	public void settle() {
-		if (moves.isEmpty() && added.isEmpty()) {
-			return;
-		}
 		LongSet edges = new LongOpenHashSet(added);
 		added.forEach(pos -> Direction.stream().forEach(direction -> edges.add(BlockPos.of(pos).relative(direction).asLong())));
-		for (Map.Entry<Long, Long> move : moves.long2LongEntrySet()) {
-			BlockPos from = BlockPos.of(move.getKey());
-			BlockPos to = BlockPos.of(move.getValue());
+		// Deeper inside than this, a block goes together with all six around it. Where the places overlap, only the first is that simple.
+		FreezeBox deep = box.shrunk(1.0);
+		FreezeBox deepThere = box.intersects(box.moved(offset).bounds()) ? null : deep.moved(offset);
+		for (BlockPos from : places) {
+			if (!someStay && (deep.contains(from) || deepThere != null && deepThere.contains(from))) {
+				continue;
+			}
+			BlockPos to = moved(from);
 			for (Direction direction : Direction.values()) {
 				BlockPos neighbor = to.relative(direction);
 				// Still next to what it was next to before: nothing to notice.
-				if (moves.get(from.relative(direction).asLong()) != neighbor.asLong()) {
+				if (!neighbor.equals(moved(from.relative(direction)))) {
 					edges.add(to.asLong());
 					edges.add(neighbor.asLong());
 				}

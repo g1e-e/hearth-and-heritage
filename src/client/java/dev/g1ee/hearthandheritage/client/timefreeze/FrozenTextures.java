@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -57,8 +58,10 @@ public final class FrozenTextures {
 	private static final Map<GpuTexture, Copy> COPIES = new HashMap<>();
 	/** The textures with animations in them. */
 	private static final Set<GpuTexture> ANIMATED = new HashSet<>();
-	/** Around every frozen entity, which can stick out of the box. Measured from the camera, like everything drawn. */
+	/** Around every frozen entity that sticks out of the boxes. Measured from the camera, like everything drawn. */
 	private static List<AABB> entities = List.of();
+	/** Around all of those. */
+	private static @Nullable AABB aroundEntities;
 	private static Vec3 camera = Vec3.ZERO;
 	private static boolean drawingLevel;
 	private static boolean drawingFrozen;
@@ -78,6 +81,7 @@ public final class FrozenTextures {
 		});
 		ANIMATED.clear();
 		entities = List.of();
+		aroundEntities = null;
 		if (ClientFreeze.shown().isEmpty()) {
 			return;
 		}
@@ -90,7 +94,12 @@ public final class FrozenTextures {
 		for (Entity entity : level.entitiesForRendering()) {
 			if (TimeFreeze.isFrozen(entity)) {
 				double wider = entity.getBbWidth() * (FLAMES - 1);
-				entities.add(entity.getBoundingBox().move(camera.scale(-1)).inflate(wider, wider + 0.5, wider));
+				AABB flames = entity.getBoundingBox().inflate(wider, wider + 0.5, wider);
+				if (ClientFreeze.shown().stream().noneMatch(shown -> shown.box().contains(flames))) {
+					AABB seen = flames.move(camera.scale(-1));
+					entities.add(seen);
+					aroundEntities = aroundEntities == null ? seen : aroundEntities.minmax(seen);
+				}
 			}
 		}
 	}
@@ -205,6 +214,9 @@ public final class FrozenTextures {
 			if (shown.box().contains(camera.x + x, camera.y + y, camera.z + z)) {
 				return true;
 			}
+		}
+		if (aroundEntities == null || !aroundEntities.contains(x, y, z)) {
+			return false;
 		}
 		for (AABB entity : entities) {
 			if (entity.contains(x, y, z)) {

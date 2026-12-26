@@ -168,6 +168,9 @@ public final class CreateSupport implements FreezeSupport {
 	/** Tracks that move, by where they were. */
 	private final Map<BlockPos, BlockState> tracks = new LinkedHashMap<>();
 
+	/** Tanks and vaults that are known to move in one piece, by their main block. Every block of one asks. */
+	private final Set<BlockPos> uncut = new HashSet<>();
+
 	private record Rail(BlockPos to, Vec3 ahead) {
 	}
 
@@ -196,6 +199,7 @@ public final class CreateSupport implements FreezeSupport {
 		whole.clear();
 		trains.clear();
 		tracks.clear();
+		uncut.clear();
 		ServerLevel level = swap.level();
 		Set<Train> seen = new HashSet<>();
 		for (Placed contraption : contraptions(level, swap.area())) {
@@ -286,12 +290,16 @@ public final class CreateSupport implements FreezeSupport {
 		}
 	}
 
-	private static boolean isCut(BoxSwap swap, BlockPos corner, int x, int y, int z, Vec3i step) {
+	private boolean isCut(BoxSwap swap, BlockPos corner, int x, int y, int z, Vec3i step) {
+		if (uncut.contains(corner)) {
+			return false;
+		}
 		for (BlockPos pos : BlockPos.betweenClosed(corner, corner.offset(x - 1, y - 1, z - 1))) {
 			if (!goes(swap, pos, step)) {
 				return true;
 			}
 		}
+		uncut.add(corner);
 		return false;
 	}
 
