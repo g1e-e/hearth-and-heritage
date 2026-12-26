@@ -156,8 +156,12 @@ public final class ClientWorldHeartTest implements FabricClientGameTest {
 			check(context.computeOnClient(client -> ClientAbilities.awakening() != null), "clicking ended the awakening");
 			context.takeScreenshot("world_heart_awakened");
 
-			// Never hungry: eating works while full, awakened as a Kindling and at any time once attuned.
-			check(eatsBread(context, world), "could not eat while full and awakened");
+			// The grab has the use key, also with food in hand. A short click lets go of the cube again.
+			check(!eatsBread(context, world), "ate instead of grabbing");
+			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+			context.waitTicks(5);
+
+			// Never hungry: once attuned, eating works while full.
 			context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
 			context.waitFor(client -> ClientAbilities.awakening() == null);
 			server.runOnServer(s -> KindlingServer.addProgressForTest(s.getPlayerList().getPlayers().getFirst(), WorldHeart.ARTIFACT,

@@ -179,21 +179,15 @@ public final class WorldHeartGameTests {
 		});
 	}
 
-	/** Use both grabs and eats, so what is in the hand decides. */
 	@GameTest(maxTicks = 60)
-	public void useWithFoodInHandDoesNotGrab(GameTestHelper helper) {
+	public void useGrabsAlsoWithFoodInHand(GameTestHelper helper) {
 		ServerPlayer player = kindling(helper);
 		equip(player, 0, WorldHeart.ITEM);
 		AbilityServer.pressButtonForTest(player);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD));
 		AbilityServer.inputForTest(player, 0, InputButton.USE, true, 0);
-		check(helper, TimeFreeze.boxes(helper.getLevel()).get(player.getUUID()) == null, "grabbed with food in hand");
+		check(helper, TimeFreeze.boxes(helper.getLevel()).get(player.getUUID()) != null, "did not grab with food in hand");
 		AbilityServer.inputForTest(player, 0, InputButton.USE, false, 0);
-		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
-		AbilityServer.inputForTest(player, 0, InputButton.USE, true, 0);
-		check(helper, TimeFreeze.boxes(helper.getLevel()).get(player.getUUID()) != null, "did not grab without food");
-		AbilityServer.inputForTest(player, 0, InputButton.USE, false, 0);
-		check(helper, TimeFreeze.boxes(helper.getLevel()).get(player.getUUID()) == null, "a short click did not cancel the grab");
 		remove(helper, player);
 		helper.succeed();
 	}

@@ -6,7 +6,6 @@ import dev.g1ee.hearthandheritage.ability.input.HeldAction;
 import dev.g1ee.hearthandheritage.ability.input.InputBinding;
 import dev.g1ee.hearthandheritage.ability.input.InputButton;
 import dev.g1ee.hearthandheritage.ability.input.InputCondition;
-import dev.g1ee.hearthandheritage.ability.input.InputConditions;
 import dev.g1ee.hearthandheritage.network.FreezeAimPayload;
 import dev.g1ee.hearthandheritage.network.FreezeBoxPayload;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
@@ -55,7 +54,7 @@ public final class TimeGrab {
 			TimeFreeze.boxes(context.player().level()).isSettled(context.player().getUUID());
 
 	static final List<InputBinding> BINDINGS = List.of(
-			InputBinding.on(InputButton.USE).when(InputConditions.NO_FOOD_IN_HAND).channel(new Select()),
+			InputBinding.on(InputButton.USE).channel(new Select()),
 			InputBinding.on(InputButton.ATTACK).when(AIMING).tap(use -> swap(use.player())));
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();

@@ -57,9 +57,9 @@ eventually, its own ability on the ability key.
     physics structure that is only partly inside is cut: the piece in the cube arrives as a physics structure of its
     own. From a contraption or train, the swap takes just the blocks in the cube, turned to the closest right angle.
     A train's wheels come last. Both mods are optional.
-  - With food in the main hand, right click eats instead of making a cube.
 
-  Its passive: hunger and saturation stay at their maximum, and you can still eat whenever you want.
+  Its passive: hunger and saturation stay at their maximum, and you can still eat without being hungry.
+  Right click always makes a cube while the World Heart is selected, so eating takes being attuned and not having it selected.
 
 ## Config
 
