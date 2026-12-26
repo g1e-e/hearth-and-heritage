@@ -11,8 +11,7 @@ import java.util.List;
  *
  * @param tier     the tier, or null when it is not known (the panel then shows the empty tier text)
  * @param attunement whether to show the player's attunement between the text and the buttons
- * @param subtitle optional extra line under the tier (used to show "Operator [Ascended]" while an
- *                 operator is using a chosen heritage), or null
+ * @param subtitle optional extra line under the tier (used for the ability's name), or null
  */
 public record HeritageHudData(Component name, @Nullable HeritageTier tier, @Nullable Component subtitle, List<HeritageHudButton> buttons,
 		boolean attunement) {

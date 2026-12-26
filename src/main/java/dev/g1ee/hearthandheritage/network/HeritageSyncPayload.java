@@ -10,18 +10,13 @@ import net.minecraft.resources.Identifier;
 import java.util.Optional;
 
 /**
- * Server to client: the receiving player's own heritage. Only ever sent to the player it describes.
- *
- * @param heritage the player's heritage (Operator for operators), empty when they have none
- * @param chosen   for operators, the heritage picked in the heritage panel
+ * Server to client: the receiving player's own heritage, empty when they have none. Only ever sent to
+ * the player it describes.
  */
-public record HeritageSyncPayload(Optional<Identifier> heritage, Optional<Identifier> chosen) implements CustomPacketPayload {
+public record HeritageSyncPayload(Optional<Identifier> heritage) implements CustomPacketPayload {
 	public static final Type<HeritageSyncPayload> TYPE = new Type<>(HearthAndHeritage.id("heritage_sync"));
-	public static final StreamCodec<RegistryFriendlyByteBuf, HeritageSyncPayload> CODEC = StreamCodec.composite(
-			Identifier.STREAM_CODEC.apply(ByteBufCodecs::optional), HeritageSyncPayload::heritage,
-			Identifier.STREAM_CODEC.apply(ByteBufCodecs::optional), HeritageSyncPayload::chosen,
-			HeritageSyncPayload::new
-	);
+	public static final StreamCodec<RegistryFriendlyByteBuf, HeritageSyncPayload> CODEC =
+			Identifier.STREAM_CODEC.apply(ByteBufCodecs::optional).map(HeritageSyncPayload::new, HeritageSyncPayload::heritage).cast();
 
 	@Override
 	public Type<HeritageSyncPayload> type() {

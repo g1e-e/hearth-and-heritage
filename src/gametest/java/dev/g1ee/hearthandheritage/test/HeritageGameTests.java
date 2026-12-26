@@ -1,35 +1,28 @@
 package dev.g1ee.hearthandheritage.test;
 
-import dev.g1ee.hearthandheritage.config.HearthConfig;
+import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.heritage.Heritages;
+import dev.g1ee.hearthandheritage.kindling.Kindling;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.Identifier;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 
 import static dev.g1ee.hearthandheritage.test.TestHelpers.check;
 import static dev.g1ee.hearthandheritage.test.TestHelpers.player;
 import static dev.g1ee.hearthandheritage.test.TestHelpers.remove;
 
-/** Heritage assignment: the empty basic pool, Operator, the operator's pick, and config-based Artifice owners. */
+/** Heritage assignment: the empty basic pool, operators, and worlds that still have a removed heritage saved. */
 public final class HeritageGameTests {
-	private static void op(GameTestHelper helper, ServerPlayer player, LevelBasedPermissionSet level) {
-		helper.getLevel().getServer().getPlayerList().op(player.nameAndId(), Optional.of(level), Optional.empty());
-	}
-
-	private static void deop(GameTestHelper helper, ServerPlayer player) {
-		helper.getLevel().getServer().getPlayerList().deop(player.nameAndId());
-	}
-
-	private static boolean is(Identifier a, Identifier b) {
-		return Objects.equals(a, b);
+	private static void op(GameTestHelper helper, ServerPlayer player) {
+		helper.getLevel().getServer().getPlayerList().op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
 	}
 
 	@GameTest
@@ -46,78 +39,60 @@ public final class HeritageGameTests {
 	}
 
 	@GameTest
-	public void opGetsOperatorAndDeopLosesIt(GameTestHelper helper) {
+	public void operatorsGetNoSpecialHeritage(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		try {
+			op(helper, player);
 			HeritageServer.joinForTest(player);
-			op(helper, player, LevelBasedPermissionSet.MODERATOR);
-			check(helper, HeritageServer.heritage(player) == null, "a level-1 op counted as Operator");
-			op(helper, player, LevelBasedPermissionSet.GAMEMASTER);
-			check(helper, is(HeritageServer.heritage(player), Heritages.OPERATOR.id()), "op did not give Operator");
-			deop(helper, player);
-			check(helper, HeritageServer.heritage(player) == null, "deop kept Operator");
+			check(helper, HeritageServer.heritage(player) == null, "being op gave " + HeritageServer.heritage(player));
 			helper.succeed();
 		} finally {
 			remove(helper, player);
 		}
 	}
 
+	/** Older worlds can have Operator (with the operator's pick) or Artifice saved on players. */
 	@GameTest
-	public void operatorPicksAHeritage(GameTestHelper helper) {
-		ServerPlayer player = player(helper);
-		try {
-			HeritageServer.joinForTest(player);
-			op(helper, player, LevelBasedPermissionSet.GAMEMASTER);
-			HeritageServer.chooseForTest(player, Heritages.ARTIFICE.id());
-			check(helper, HeritageServer.activeHeritage(player) == Heritages.ARTIFICE, "pick not applied");
-			HeritageServer.chooseForTest(player, Heritages.OPERATOR.id());
-			check(helper, HeritageServer.activeHeritage(player) == Heritages.ARTIFICE, "Operator itself was pickable");
-			HeritageServer.chooseForTest(player, Identifier.fromNamespaceAndPath("nope", "nope"));
-			check(helper, HeritageServer.activeHeritage(player) == Heritages.ARTIFICE, "an unknown heritage was pickable");
-			HeritageServer.chooseForTest(player, null);
-			check(helper, HeritageServer.activeHeritage(player) == null, "going back to the chooser kept the pick");
-			HeritageServer.chooseForTest(player, Heritages.ARTIFICE.id());
-			deop(helper, player);
-			check(helper, HeritageServer.operatorChoice(player) == null && HeritageServer.activeHeritage(player) == null,
-					"losing operator kept the pick");
-			helper.succeed();
-		} finally {
-			remove(helper, player);
-		}
+	public void savedOperatorIsReplacedOnJoin(GameTestHelper helper) {
+		removedHeritageIsReplacedOnJoin(helper, "operator");
 	}
 
 	@GameTest
-	public void nonOperatorCannotPick(GameTestHelper helper) {
-		ServerPlayer player = player(helper);
+	public void savedArtificeIsReplacedOnJoin(GameTestHelper helper) {
+		removedHeritageIsReplacedOnJoin(helper, "artifice");
+	}
+
+	private static void removedHeritageIsReplacedOnJoin(GameTestHelper helper, String heritage) {
+		ServerPlayer other = loadedWith(helper, heritage);
+		ServerPlayer owner = loadedWith(helper, heritage);
 		try {
-			HeritageServer.joinForTest(player);
-			HeritageServer.chooseForTest(player, Heritages.ARTIFICE.id());
-			check(helper, HeritageServer.activeHeritage(player) == null, "a non-operator picked a heritage");
+			op(helper, other);
+			HeritageServer.joinForTest(other);
+			check(helper, HeritageServer.heritage(other) == null, "kept " + HeritageServer.heritage(other));
+			op(helper, owner);
+			Kindling.addOwnerForTest(owner.getUUID());
+			HeritageServer.joinForTest(owner);
+			check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "Kindling's owner got " + HeritageServer.heritage(owner));
 			helper.succeed();
 		} finally {
-			remove(helper, player);
+			remove(helper, other);
+			remove(helper, owner);
 		}
 	}
 
-	@GameTest
-	public void artificeFollowsTheConfig(GameTestHelper helper) {
+	/** A player loaded from save data written while that heritage existed. */
+	private static ServerPlayer loadedWith(GameTestHelper helper, String heritage) {
 		ServerPlayer player = player(helper);
-		Set<UUID> saved = HearthConfig.artificeOwners();
-		try {
-			HearthConfig.setArtificeOwnersForTest(Set.of(player.getUUID()));
-			HeritageServer.joinForTest(player);
-			check(helper, is(HeritageServer.heritage(player), Heritages.ARTIFICE.id()), "configured owner did not get Artifice");
-			op(helper, player, LevelBasedPermissionSet.GAMEMASTER);
-			check(helper, is(HeritageServer.heritage(player), Heritages.OPERATOR.id()), "owner who is op did not get Operator");
-			deop(helper, player);
-			check(helper, is(HeritageServer.heritage(player), Heritages.ARTIFICE.id()), "owner did not get Artifice back after deop");
-			HearthConfig.setArtificeOwnersForTest(Set.of());
-			HeritageServer.refresh(player, false);
-			check(helper, HeritageServer.heritage(player) == null, "Artifice stayed after removal from the config");
-			helper.succeed();
-		} finally {
-			HearthConfig.setArtificeOwnersForTest(saved);
-			remove(helper, player);
-		}
+		HeritageServer.setHeritageForTest(player, HearthAndHeritage.id(heritage));
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, player.registryAccess());
+		player.saveWithoutId(output);
+		CompoundTag saved = output.buildResult();
+		CompoundTag attachments = saved.getCompoundOrEmpty("fabric:attachments");
+		check(helper, attachments.contains("hearth_and_heritage:heritage"), "the heritage was not saved: " + saved);
+		attachments.putString("hearth_and_heritage:operator_choice", "hearth_and_heritage:artifice");
+		HeritageServer.setHeritageForTest(player, null);
+		player.load(TagValueInput.create(ProblemReporter.DISCARDING, player.registryAccess(), saved));
+		check(helper, HearthAndHeritage.id(heritage).equals(HeritageServer.heritage(player)), "the old heritage was not loaded");
+		return player;
 	}
 }

@@ -3,7 +3,6 @@ package dev.g1ee.hearthandheritage.test;
 import dev.g1ee.hearthandheritage.ability.AbilityServer;
 import dev.g1ee.hearthandheritage.ability.input.InputButton;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
-import dev.g1ee.hearthandheritage.heritage.Heritages;
 import dev.g1ee.hearthandheritage.kindling.Artifact;
 import dev.g1ee.hearthandheritage.kindling.ArtifactSlot;
 import dev.g1ee.hearthandheritage.kindling.EquippedArtifacts;
@@ -12,7 +11,6 @@ import dev.g1ee.hearthandheritage.kindling.KindlingServer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ContainerInput;
@@ -24,7 +22,6 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 
 import java.util.List;
-import java.util.Optional;
 
 import static dev.g1ee.hearthandheritage.test.TestHelpers.check;
 import static dev.g1ee.hearthandheritage.test.TestHelpers.player;
@@ -84,18 +81,15 @@ public final class KindlingGameTests {
 	@GameTest
 	public void onlyTheOwnerCanHoldIt(GameTestHelper helper) {
 		ServerPlayer other = player(helper);
+		HeritageServer.setHeritageForTest(other, Kindling.ID);
 		HeritageServer.joinForTest(other);
-		helper.getLevel().getServer().getPlayerList().op(other.nameAndId(), Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
-		HeritageServer.chooseForTest(other, Kindling.ID);
-		check(helper, HeritageServer.activeHeritage(other) == null, "another operator picked Kindling");
-		check(helper, !Heritages.choosableBy(other.getUUID()).contains(Kindling.HERITAGE), "Kindling is offered to other operators");
-		HeritageServer.setHeritageForTest(other, null);
+		check(helper, HeritageServer.activeHeritage(other) == null, "someone else kept Kindling");
 		remove(helper, other);
 
 		ServerPlayer owner = kindling(helper);
-		helper.getLevel().getServer().getPlayerList().op(owner.nameAndId(), Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
-		HeritageServer.chooseForTest(owner, Kindling.ID);
-		check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "the owner could not pick Kindling as an operator");
+		HeritageServer.setHeritageForTest(owner, null);
+		HeritageServer.joinForTest(owner);
+		check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "the owner did not get Kindling back");
 		remove(helper, owner);
 		helper.succeed();
 	}
@@ -253,7 +247,7 @@ public final class KindlingGameTests {
 	public void losingTheHeritageGivesArtifactsBack(GameTestHelper helper) {
 		ServerPlayer player = kindling(helper);
 		equip(player, 0, Items.NETHER_STAR);
-		helper.getLevel().getServer().getPlayerList().op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
+		HeritageServer.setHeritageForTest(player, null);
 		helper.runAfterDelay(2, () -> {
 			check(helper, Kindling.equipped(player).isEmpty() && player.getInventory().countItem(Items.NETHER_STAR) == 1, "the artifact is stuck");
 			remove(helper, player);

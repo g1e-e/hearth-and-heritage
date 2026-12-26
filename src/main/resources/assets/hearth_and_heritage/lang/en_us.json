@@ -1,8 +1,6 @@
 {
   "item.hearth_and_heritage.world_heart": "World Heart",
   "skill.hearth_and_heritage.world_heart": "World Heart",
-  "heritage.hearth_and_heritage.artifice": "Artifice",
-  "heritage.hearth_and_heritage.operator": "Operator",
   "heritage.hearth_and_heritage.kindling": "Kindling",
   "heritage.hearth_and_heritage.kindling.evolved": "The Hearth",
   "heritage.hearth_and_heritage.kindling.evolve": "You have attuned to %s and become %s.",
@@ -23,10 +21,6 @@
   "gui.hearth_and_heritage.kindling.revert.confirm": "Confirm reset",
   "gui.hearth_and_heritage.kindling.revert.confirm.tooltip": "Your attunement to %s goes back to 0%%. This cannot be undone.",
   "gui.hearth_and_heritage.heritage_button": "Heritage",
-  "gui.hearth_and_heritage.operator_subtitle": "Operator %s",
-  "gui.hearth_and_heritage.choose_heritage.tooltip": "Use the %s heritage",
-  "gui.hearth_and_heritage.change_heritage": "Change Heritage",
-  "gui.hearth_and_heritage.change_heritage.tooltip": "Go back to the Operator heritage menu and choose a different heritage",
   "key.hearth_and_heritage.ability": "Ability",
   "key.category.hearth_and_heritage.hearth_and_heritage": "Hearth & Heritage",
   "commands.hearth_and_heritage.reload": "Reloaded the Hearth & Heritage config"

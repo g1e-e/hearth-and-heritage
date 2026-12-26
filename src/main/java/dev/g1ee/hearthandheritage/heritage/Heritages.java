@@ -11,23 +11,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
- * Every heritage that exists. Artifice is unique (see {@link HeritageServer#isArtificeOwner}), so is
- * {@link Kindling} (which registers itself), and
- * Operator is held by every server operator. The basic pool, which first-join and de-op rolls draw
- * from, is empty until basic heritages are added with {@link #registerBasic}.
+ * Every heritage that exists. {@link Kindling} is unique and registers itself. The basic pool, which
+ * players roll from, is empty until basic heritages are added with {@link #registerBasic}.
  */
 public final class Heritages {
 	private static final Map<Identifier, Heritage> BY_ID = new LinkedHashMap<>();
 	private static final List<Heritage> BASIC_POOL = new ArrayList<>();
-
-	/** Unique heritage, held only by the players listed in the config. No abilities yet. */
-	public static final Heritage ARTIFICE = register(new Heritage(HearthAndHeritage.id("artifice"), Optional.empty()));
-	/** Held by every player with operator permissions. Its tier is always Ascended. */
-	public static final Heritage OPERATOR = register(new Heritage(HearthAndHeritage.id("operator"), Optional.empty()));
-	public static final HeritageTier OPERATOR_TIER = HeritageTier.ASCENDED;
 
 	private Heritages() {
 	}
@@ -40,7 +31,7 @@ public final class Heritages {
 		return heritage;
 	}
 
-	/** Registers a heritage and adds it to the basic pool that first-join and de-op rolls draw from. */
+	/** Registers a heritage and adds it to the basic pool that players roll from. */
 	public static Heritage registerBasic(Heritage heritage) {
 		register(heritage);
 		BASIC_POOL.add(heritage);
@@ -49,19 +40,6 @@ public final class Heritages {
 
 	public static @Nullable Heritage get(@Nullable Identifier id) {
 		return id == null ? null : BY_ID.get(id);
-	}
-
-	/**
-	 * What this operator can pick from the heritage panel: every heritage except Operator itself, and
-	 * Kindling only if it is theirs.
-	 */
-	public static List<Heritage> choosableBy(UUID operator) {
-		return BY_ID.values().stream().filter(heritage -> isChoosableBy(operator, heritage.id())).toList();
-	}
-
-	public static boolean isChoosableBy(UUID operator, @Nullable Identifier id) {
-		Heritage heritage = get(id);
-		return heritage != null && heritage != OPERATOR && (!Kindling.ID.equals(heritage.id()) || Kindling.isOwner(operator));
 	}
 
 	public static List<Heritage> basicPool() {

@@ -5,9 +5,8 @@ import dev.g1ee.hearthandheritage.config.HearthConfig;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
 
-/** {@code /hearth_and_heritage reload}: re-reads the config and re-applies it to everyone online. */
+/** {@code /hearth_and_heritage reload}: re-reads the config. */
 final class HeritageCommands {
 	private HeritageCommands() {
 	}
@@ -18,9 +17,6 @@ final class HeritageCommands {
 						.requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
 						.then(Commands.literal("reload").executes(context -> {
 							HearthConfig.load();
-							for (ServerPlayer player : context.getSource().getServer().getPlayerList().getPlayers()) {
-								HeritageServer.refresh(player, false);
-							}
 							context.getSource().sendSuccess(() -> Component.translatable("commands.hearth_and_heritage.reload"), true);
 							return 1;
 						}))));

@@ -6,7 +6,6 @@
 		"AbstractContainerMenuMixin",
 		"InventoryMenuMixin",
 		"LightningBoltMixin",
-		"PlayerListMixin",
 		"PlayerMixin",
 		"timefreeze.BlockStateBaseMixin",
 		"timefreeze.EntityMixin",
