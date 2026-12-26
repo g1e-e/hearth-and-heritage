@@ -51,8 +51,8 @@ eventually, its own ability on the ability key.
     top of the cube. Holding right click again replaces the cube. A cube stays when you select something else.
   - Arrows, fireballs and other shots hang in the air inside, also ones that fly in from outside. They move along and
     fly on afterwards.
-  - Everything keeps its contents and data. Only bedrock and the inside of portals never move; the block tag
-    `hearth_and_heritage:world_heart_immovable` lists them.
+  - Everything keeps its contents and data. Every block moves, bedrock and portals too, so a hole can open into
+    the void. A nether portal stays lit if its whole frame moves along.
   - It also freezes [Create Fly](https://modrinth.com/mod/create-fly)'s contraptions and trains and Sable's physics
     structures. One that is wholly inside (with its bearing, or its track) moves as it is and runs on over there. A
     physics structure that is only partly inside is cut: the piece in the cube arrives as a physics structure of its

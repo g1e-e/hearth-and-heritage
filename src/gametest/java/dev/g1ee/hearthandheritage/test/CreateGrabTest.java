@@ -89,7 +89,7 @@ final class CreateGrabTest {
 		int emeralds = 0;
 		int water = 0;
 		int cauldrons = 0;
-		for (BlockPos pos : BlockPos.betweenClosed(x - 50, -63, -40, x + 50, 40, 80)) {
+		for (BlockPos pos : BlockPos.betweenClosed(x - 50, -64, -40, x + 50, 40, 80)) {
 			var state = level.getBlockState(pos);
 			blocks += state.isAir() ? 0 : 1;
 			cauldrons += state.is(Blocks.WATER_CAULDRON) && state.getValue(LayeredCauldronBlock.LEVEL) == 2 ? 1 : 0;
