@@ -8,7 +8,6 @@ import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.heritage.Heritages;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,7 +37,7 @@ public final class Kindling {
 
 	public static final Identifier ID = HearthAndHeritage.id("kindling");
 	public static final KindlingAwakening AWAKENING = Abilities.register(ID, new KindlingAwakening());
-	public static final Heritage HERITAGE = Heritages.register(new Heritage(ID, true, Optional.of(ID)));
+	public static final Heritage HERITAGE = Heritages.register(new Heritage(ID, Optional.of(ID)));
 
 	/** Side hotbar slot of the attuned artifact once there is one; the equipped artifacts follow it. */
 	public static final int ATTUNED_SLOT = 0;
@@ -73,9 +72,7 @@ public final class Kindling {
 
 	/** Lets a test player hold the heritage. */
 	public static void addOwnerForTest(UUID player) {
-		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
-			throw new IllegalStateException("Test hook used outside development");
-		}
+		HearthAndHeritage.requireDevelopment();
 		TEST_OWNERS.add(player);
 	}
 

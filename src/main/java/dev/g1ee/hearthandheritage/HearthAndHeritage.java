@@ -8,6 +8,7 @@ import dev.g1ee.hearthandheritage.kindling.Kindling;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
 import dev.g1ee.hearthandheritage.worldheart.WorldHeart;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,13 @@ public class HearthAndHeritage implements ModInitializer {
 		WorldHeart.init();
 		Compat.init();
 		LOGGER.info("Hearth & Heritage initialized.");
+	}
+
+	/** For the hooks that only the GameTests may use. */
+	public static void requireDevelopment() {
+		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
+			throw new IllegalStateException("Test hook used outside development");
+		}
 	}
 
 	public static Identifier id(String path) {

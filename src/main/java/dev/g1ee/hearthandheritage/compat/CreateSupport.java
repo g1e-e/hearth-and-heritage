@@ -168,6 +168,9 @@ public final class CreateSupport implements FreezeSupport {
 	/** Tracks that move, by where they were. */
 	private final Map<BlockPos, BlockState> tracks = new LinkedHashMap<>();
 
+	/** Tanks and vaults that are known to move in one piece, by their main block. Every block of one asks. */
+	private final Set<BlockPos> uncut = new HashSet<>();
+
 	private record Rail(BlockPos to, Vec3 ahead) {
 	}
 
@@ -196,6 +199,7 @@ public final class CreateSupport implements FreezeSupport {
 		whole.clear();
 		trains.clear();
 		tracks.clear();
+		uncut.clear();
 		ServerLevel level = swap.level();
 		Set<Train> seen = new HashSet<>();
 		for (Placed contraption : contraptions(level, swap.area())) {
@@ -260,38 +264,41 @@ public final class CreateSupport implements FreezeSupport {
 					ConnectivityHandler.splitMulti(main);
 				}
 			}
-			case TrackBlockEntity track when track.getConnections().keySet().stream().anyMatch(end -> !goes(swap, end, step)) -> {
-				track.removeInboundConnections(true); // curves drop as items, like when the track is broken
-				track.getConnections().clear();
-			}
+			case TrackBlockEntity track when track.getConnections().keySet().stream().anyMatch(end -> !goes(swap, end, step)) -> dropCurves(track);
 			case null, default -> {
 			}
 		}
+	}
+
+	/** As items, like when the track is broken. */
+	private static void dropCurves(TrackBlockEntity track) {
+		track.removeInboundConnections(true);
+		track.getConnections().clear();
 	}
 
 	@Override
 	public void beforeTake(ServerLevel level, BlockPos pos) {
-		switch (level.getBlockEntity(pos)) {
-			case MechanicalBearingBlockEntity bearing -> bearing.disassemble();
-			case ClockworkBearingBlockEntity bearing -> bearing.disassemble();
-			case LinearActuatorBlockEntity actuator -> actuator.disassemble();
+		BlockEntity entity = level.getBlockEntity(pos);
+		setDown(entity);
+		switch (entity) {
 			case FluidTankBlockEntity tank when tank.getControllerBE() != null -> ConnectivityHandler.splitMulti(tank.getControllerBE());
 			case ItemVaultBlockEntity vault when vault.getControllerBE() != null -> ConnectivityHandler.splitMulti(vault.getControllerBE());
-			case TrackBlockEntity track -> {
-				track.removeInboundConnections(true);
-				track.getConnections().clear();
-			}
+			case TrackBlockEntity track -> dropCurves(track);
 			case null, default -> {
 			}
 		}
 	}
 
-	private static boolean isCut(BoxSwap swap, BlockPos corner, int x, int y, int z, Vec3i step) {
+	private boolean isCut(BoxSwap swap, BlockPos corner, int x, int y, int z, Vec3i step) {
+		if (uncut.contains(corner)) {
+			return false;
+		}
 		for (BlockPos pos : BlockPos.betweenClosed(corner, corner.offset(x - 1, y - 1, z - 1))) {
 			if (!goes(swap, pos, step)) {
 				return true;
 			}
 		}
+		uncut.add(corner);
 		return false;
 	}
 

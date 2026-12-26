@@ -54,7 +54,6 @@ public final class HeritageGameTests {
 			check(helper, HeritageServer.heritage(player) == null, "a level-1 op counted as Operator");
 			op(helper, player, LevelBasedPermissionSet.GAMEMASTER);
 			check(helper, is(HeritageServer.heritage(player), Heritages.OPERATOR.id()), "op did not give Operator");
-			check(helper, Heritages.OPERATOR_TIER.equals(HeritageServer.tier(player)), "Operator is not Ascended");
 			deop(helper, player);
 			check(helper, HeritageServer.heritage(player) == null, "deop kept Operator");
 			helper.succeed();

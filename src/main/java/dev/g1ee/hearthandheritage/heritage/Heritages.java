@@ -24,9 +24,9 @@ public final class Heritages {
 	private static final List<Heritage> BASIC_POOL = new ArrayList<>();
 
 	/** Unique heritage, held only by the players listed in the config. No abilities yet. */
-	public static final Heritage ARTIFICE = register(new Heritage(HearthAndHeritage.id("artifice"), true, Optional.empty()));
+	public static final Heritage ARTIFICE = register(new Heritage(HearthAndHeritage.id("artifice"), Optional.empty()));
 	/** Held by every player with operator permissions. Its tier is always Ascended. */
-	public static final Heritage OPERATOR = register(new Heritage(HearthAndHeritage.id("operator"), false, Optional.empty()));
+	public static final Heritage OPERATOR = register(new Heritage(HearthAndHeritage.id("operator"), Optional.empty()));
 	public static final HeritageTier OPERATOR_TIER = HeritageTier.ASCENDED;
 
 	private Heritages() {
@@ -49,10 +49,6 @@ public final class Heritages {
 
 	public static @Nullable Heritage get(@Nullable Identifier id) {
 		return id == null ? null : BY_ID.get(id);
-	}
-
-	public static List<Heritage> all() {
-		return List.copyOf(BY_ID.values());
 	}
 
 	/**

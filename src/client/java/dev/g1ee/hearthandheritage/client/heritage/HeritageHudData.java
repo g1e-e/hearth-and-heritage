@@ -19,12 +19,4 @@ public record HeritageHudData(Component name, @Nullable HeritageTier tier, @Null
 	public HeritageHudData {
 		buttons = List.copyOf(buttons);
 	}
-
-	public HeritageHudData(Component name, @Nullable HeritageTier tier, List<HeritageHudButton> buttons) {
-		this(name, tier, null, buttons);
-	}
-
-	public HeritageHudData(Component name, @Nullable HeritageTier tier, @Nullable Component subtitle, List<HeritageHudButton> buttons) {
-		this(name, tier, subtitle, buttons, false);
-	}
 }

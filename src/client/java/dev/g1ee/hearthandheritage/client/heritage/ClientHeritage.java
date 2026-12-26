@@ -6,7 +6,6 @@ import dev.g1ee.hearthandheritage.client.ClientNet;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
 import dev.g1ee.hearthandheritage.client.kindling.ClientKindling;
 import dev.g1ee.hearthandheritage.heritage.Heritage;
-import dev.g1ee.hearthandheritage.heritage.HeritageTier;
 import dev.g1ee.hearthandheritage.heritage.Heritages;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
 import dev.g1ee.hearthandheritage.network.HeritageChoosePayload;
@@ -53,7 +52,7 @@ public final class ClientHeritage {
 		}
 		Identifier heritage = last.heritage().orElse(null);
 		Identifier chosen = Heritages.OPERATOR.id().equals(heritage) ? last.chosen().orElse(null) : null;
-		ClientHeritageHud.set(hudData(heritage, last.tier().orElse(null), chosen));
+		ClientHeritageHud.set(hudData(heritage, chosen));
 	}
 
 	private static void apply(HeritageSyncPayload payload) {
@@ -64,16 +63,16 @@ public final class ClientHeritage {
 		}
 	}
 
-	private static @Nullable HeritageHudData hudData(@Nullable Identifier heritageId, @Nullable Integer tierNumber, @Nullable Identifier chosen) {
+	private static @Nullable HeritageHudData hudData(@Nullable Identifier heritageId, @Nullable Identifier chosen) {
 		Heritage heritage = Heritages.get(heritageId);
 		if (heritage == null) {
 			return null;
 		}
 		if (heritage == Kindling.HERITAGE) {
-			return new HeritageHudData(Kindling.displayName(ClientKindling.isHearth()), tierFromNumber(tierNumber), null, ClientKindling.buttons(), true);
+			return new HeritageHudData(Kindling.displayName(ClientKindling.isHearth()), null, null, ClientKindling.buttons(), true);
 		}
 		if (heritage != Heritages.OPERATOR) {
-			return new HeritageHudData(heritage.displayName(), tierFromNumber(tierNumber), abilityLine(heritage), List.of());
+			return new HeritageHudData(heritage.displayName(), null, abilityLine(heritage), List.of(), false);
 		}
 		Heritage picked = Heritages.get(chosen);
 		if (picked == null) {
@@ -81,15 +80,15 @@ public final class ClientHeritage {
 			List<HeritageHudButton> choices = new ArrayList<>();
 			Minecraft minecraft = Minecraft.getInstance();
 			for (Heritage option : minecraft.player == null ? List.<Heritage>of() : Heritages.choosableBy(minecraft.player.getUUID())) {
-				choices.add(HeritageHudButton.action(option.displayName(),
+				choices.add(new HeritageHudButton(option.displayName(),
 						Component.translatable("gui.hearth_and_heritage.choose_heritage.tooltip", option.displayName()),
 						() -> ClientNet.send(new HeritageChoosePayload(Optional.of(option.id())))));
 			}
-			return new HeritageHudData(heritage.displayName(), Heritages.OPERATOR_TIER, choices);
+			return new HeritageHudData(heritage.displayName(), Heritages.OPERATOR_TIER, null, choices, false);
 		}
 		// Using a picked heritage: its own name and tier line, an "Operator [Ascended]" line, and a way back.
 		Component subtitle = Component.translatable("gui.hearth_and_heritage.operator_subtitle", Heritages.OPERATOR_TIER.displayName());
-		HeritageHudButton change = HeritageHudButton.action(Component.translatable("gui.hearth_and_heritage.change_heritage"),
+		HeritageHudButton change = new HeritageHudButton(Component.translatable("gui.hearth_and_heritage.change_heritage"),
 				Component.translatable("gui.hearth_and_heritage.change_heritage.tooltip"),
 				() -> ClientNet.send(new HeritageChoosePayload(Optional.empty())));
 		if (picked == Kindling.HERITAGE) {
@@ -99,7 +98,7 @@ public final class ClientHeritage {
 			}
 			return new HeritageHudData(Kindling.displayName(ClientKindling.isHearth()), null, subtitle, buttons, true);
 		}
-		return new HeritageHudData(picked.displayName(), null, subtitle, List.of(change));
+		return new HeritageHudData(picked.displayName(), null, subtitle, List.of(change), false);
 	}
 
 	/** The heritage's ability name, shown under its tier, or null when it has none. */
@@ -108,14 +107,4 @@ public final class ClientHeritage {
 		return ability == null ? null : ability.displayName();
 	}
 
-	private static @Nullable HeritageTier tierFromNumber(@Nullable Integer number) {
-		if (number != null) {
-			for (HeritageTier tier : HeritageTier.values()) {
-				if (tier.number() == number) {
-					return tier;
-				}
-			}
-		}
-		return null;
-	}
 }

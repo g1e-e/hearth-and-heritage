@@ -2,11 +2,9 @@ package dev.g1ee.hearthandheritage.heritage;
 
 import net.minecraft.network.chat.Component;
 
-import java.util.Optional;
-
 /**
  * Heritage tiers. Tier 5 is the lowest and Tier 1 the highest; Ascended sits above Tier 1.
- * Evolving a heritage always moves it up exactly one tier (see {@link #next()}).
+ * Evolving a heritage always moves it up exactly one tier.
  */
 public enum HeritageTier {
 	TIER_5(5),
@@ -22,19 +20,8 @@ public enum HeritageTier {
 		this.number = number;
 	}
 
-	/** Tier number (5..1), or 0 for Ascended. */
-	public int number() {
-		return number;
-	}
-
 	public boolean isAscended() {
 		return this == ASCENDED;
-	}
-
-	/** The tier one step higher, or empty for Ascended. */
-	public Optional<HeritageTier> next() {
-		int i = ordinal() + 1;
-		return i < values().length ? Optional.of(values()[i]) : Optional.empty();
 	}
 
 	/** Bracketed label, e.g. "[Tier 4]" or "[Ascended]". */

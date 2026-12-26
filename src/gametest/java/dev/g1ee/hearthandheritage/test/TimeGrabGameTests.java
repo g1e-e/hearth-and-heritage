@@ -215,6 +215,30 @@ public final class TimeGrabGameTests {
 		helper.succeed();
 	}
 
+	/** Blocks that would leave the world stay, and what was to go there fills the gaps. */
+	@GameTest
+	public void nothingIsLostAtTheEdgeOfTheWorld(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		BlockPos from = helper.absolutePos(BlockPos.ZERO).atY(helper.getLevel().getMinY());
+		Block[] blocks = {Blocks.STONE, Blocks.DIRT, Blocks.OAK_PLANKS, Blocks.BRICKS, Blocks.GLASS};
+		Map<Block, Integer> before = new HashMap<>();
+		int i = 0;
+		for (BlockPos pos : BlockPos.betweenClosed(from, from.offset(3, 5, 3))) {
+			Block block = blocks[i++ * 3 % blocks.length];
+			helper.getLevel().setBlockAndUpdate(pos, block.defaultBlockState());
+			before.merge(block, 1, Integer::sum);
+		}
+		FreezeBox box = new FreezeBox(Vec3.atLowerCornerOf(from).add(2.0, 4.0, 2.0), new Vec3(0, 0, 1), new Vec3(1, 0, 0), 2.0);
+		BoxSwap swap = new BoxSwap(helper.getLevel(), player, box, new Vec3i(0, -3, 0));
+		swap.run();
+		swap.settle();
+		Map<Block, Integer> after = new HashMap<>();
+		BlockPos.betweenClosed(from, from.offset(3, 5, 3)).forEach(pos -> after.merge(helper.getLevel().getBlockState(pos).getBlock(), 1, Integer::sum));
+		check(helper, before.equals(after), "blocks changed from " + before + " to " + after);
+		remove(helper, player);
+		helper.succeed();
+	}
+
 	private static ServerPlayer wielder(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setNoGravity(true);

@@ -59,6 +59,22 @@ public record FreezeBox(Vec3 center, Vec3 forward, Vec3 right, double half) {
 		return contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
 	}
 
+	/** Whether all of a box is inside. */
+	public boolean contains(AABB box) {
+		Vec3 between = box.getCenter().subtract(center);
+		for (Vec3 axis : new Vec3[]{forward, right, up()}) {
+			if (Math.abs(between.dot(axis)) + reach(box, axis) > half) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** The same cube with every side this much closer to the middle. */
+	public FreezeBox shrunk(double by) {
+		return new FreezeBox(center, forward, right, half - by);
+	}
+
 	/** How far the cube reaches from its center along a direction of length 1. */
 	public double reach(Vec3 direction) {
 		return half * (Math.abs(direction.dot(forward)) + Math.abs(direction.dot(right)) + Math.abs(direction.dot(up())));
@@ -92,28 +108,26 @@ public record FreezeBox(Vec3 center, Vec3 forward, Vec3 right, double half) {
 
 	/** Whether any part of a box lies inside: true unless some axis separates the two. */
 	public boolean intersects(AABB box) {
-		if (!bounds().intersects(box)) {
+		// No corner of the cube is further from its center than this.
+		if (box.distanceToSqr(center) > 3 * half * half || !bounds().intersects(box)) {
 			return false;
 		}
-		double x = box.getXsize() / 2;
-		double y = box.getYsize() / 2;
-		double z = box.getZsize() / 2;
 		Vec3 between = box.getCenter().subtract(center);
-		Vec3[] own = {forward, right, up()};
-		for (Vec3 axis : own) {
-			if (separates(axis, between, x, y, z)) {
-				return false;
-			}
-			if (separates(new Vec3(0, -axis.z, axis.y), between, x, y, z) || separates(new Vec3(axis.z, 0, -axis.x), between, x, y, z)
-					|| separates(new Vec3(-axis.y, axis.x, 0), between, x, y, z)) {
+		for (Vec3 axis : new Vec3[]{forward, right, up()}) {
+			if (separates(axis, between, box) || separates(new Vec3(0, -axis.z, axis.y), between, box)
+					|| separates(new Vec3(axis.z, 0, -axis.x), between, box) || separates(new Vec3(-axis.y, axis.x, 0), between, box)) {
 				return false;
 			}
 		}
 		return true;
 	}
 
-	private boolean separates(Vec3 axis, Vec3 between, double x, double y, double z) {
-		return Math.abs(between.dot(axis)) > reach(axis) + x * Math.abs(axis.x) + y * Math.abs(axis.y) + z * Math.abs(axis.z);
+	private boolean separates(Vec3 axis, Vec3 between, AABB box) {
+		return Math.abs(between.dot(axis)) > reach(axis) + reach(box, axis);
+	}
+
+	private static double reach(AABB box, Vec3 axis) {
+		return (box.getXsize() * Math.abs(axis.x) + box.getYsize() * Math.abs(axis.y) + box.getZsize() * Math.abs(axis.z)) / 2;
 	}
 
 	/** The corners: bit 0 is right, bit 1 is up, bit 2 is forward. */

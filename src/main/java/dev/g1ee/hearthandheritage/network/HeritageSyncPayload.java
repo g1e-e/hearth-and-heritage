@@ -13,14 +13,12 @@ import java.util.Optional;
  * Server to client: the receiving player's own heritage. Only ever sent to the player it describes.
  *
  * @param heritage the player's heritage (Operator for operators), empty when they have none
- * @param tier     tier number (5..1, 0 = Ascended), empty when unknown
  * @param chosen   for operators, the heritage picked in the heritage panel
  */
-public record HeritageSyncPayload(Optional<Identifier> heritage, Optional<Integer> tier, Optional<Identifier> chosen) implements CustomPacketPayload {
+public record HeritageSyncPayload(Optional<Identifier> heritage, Optional<Identifier> chosen) implements CustomPacketPayload {
 	public static final Type<HeritageSyncPayload> TYPE = new Type<>(HearthAndHeritage.id("heritage_sync"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, HeritageSyncPayload> CODEC = StreamCodec.composite(
 			Identifier.STREAM_CODEC.apply(ByteBufCodecs::optional), HeritageSyncPayload::heritage,
-			ByteBufCodecs.VAR_INT.apply(ByteBufCodecs::optional), HeritageSyncPayload::tier,
 			Identifier.STREAM_CODEC.apply(ByteBufCodecs::optional), HeritageSyncPayload::chosen,
 			HeritageSyncPayload::new
 	);
