@@ -6,7 +6,6 @@ import dev.g1ee.hearthandheritage.ability.input.HeldAction;
 import dev.g1ee.hearthandheritage.ability.input.InputBinding;
 import dev.g1ee.hearthandheritage.ability.input.InputButton;
 import dev.g1ee.hearthandheritage.ability.input.InputCondition;
-import dev.g1ee.hearthandheritage.ability.input.InputConditions;
 import dev.g1ee.hearthandheritage.network.FreezeAimPayload;
 import dev.g1ee.hearthandheritage.network.FreezeBoxPayload;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
@@ -51,8 +50,8 @@ public final class TimeGrab {
 	private static final double MAX_DISTANCE = 128.0;
 
 	/** The player has let go of a cube and is choosing where it goes. */
-	private static final InputCondition AIMING = InputConditions.register("aiming_time_grab",
-			context -> TimeFreeze.boxes(context.player().level()).isSettled(context.player().getUUID()));
+	private static final InputCondition AIMING = context ->
+			TimeFreeze.boxes(context.player().level()).isSettled(context.player().getUUID());
 
 	static final List<InputBinding> BINDINGS = List.of(
 			InputBinding.on(InputButton.USE).channel(new Select()),

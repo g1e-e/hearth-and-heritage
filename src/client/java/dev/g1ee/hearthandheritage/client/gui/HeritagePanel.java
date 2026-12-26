@@ -18,7 +18,6 @@ import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -75,7 +74,6 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 	private boolean overlay;
 	private int builtVersion = -1;
 	private final List<Button> abilityButtons = new ArrayList<>();
-	private final List<HeritageHudButton> abilityData = new ArrayList<>();
 	private int page;
 	private final ImageButton forwardButton;
 	private final ImageButton backButton;
@@ -145,28 +143,20 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 		}
 		builtVersion = ClientHeritageHud.version();
 		abilityButtons.clear();
-		abilityData.clear();
 		HeritageHudData data = ClientHeritageHud.get();
 		if (data != null) {
 			for (HeritageHudButton entry : data.buttons()) {
-				Button button = Button.builder(labelFor(entry), b -> entry.onPress().run())
+				Button button = Button.builder(entry.label(), b -> entry.onPress().run())
 					.bounds(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT)
 					.build();
 				if (entry.tooltip() != null) {
 					button.setTooltip(Tooltip.create(entry.tooltip()));
 				}
 				abilityButtons.add(button);
-				abilityData.add(entry);
 			}
 		}
 		page = Math.clamp(page, 0, pageCount() - 1);
 		layoutButtons();
-	}
-
-	private static Component labelFor(HeritageHudButton entry) {
-		return entry.isToggle()
-			? CommonComponents.optionStatus(entry.label(), entry.toggleState().getAsBoolean())
-			: entry.label();
 	}
 
 	private void layoutButtons() {
@@ -262,16 +252,6 @@ public class HeritagePanel extends AbstractContainerEventHandler implements Rend
 			drawBackground(graphics);
 		} else {
 			refreshFromData();
-		}
-
-		HeritageHudData data = ClientHeritageHud.get();
-		if (data != null) {
-			for (int i = 0; i < abilityButtons.size(); i++) {
-				HeritageHudButton entry = abilityData.get(i);
-				if (entry.isToggle()) {
-					abilityButtons.get(i).setMessage(labelFor(entry));
-				}
-			}
 		}
 
 		for (AbstractWidget widget : widgets()) {

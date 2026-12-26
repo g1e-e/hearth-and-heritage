@@ -46,9 +46,6 @@ public final class ClientAbilities {
 	public static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(HearthAndHeritage.id("hearth_and_heritage"));
 
 	private static @Nullable KeyMapping abilityKey;
-	private static @Nullable Ability ability;
-	private static int cooldown;
-	private static int stacks;
 	private static @Nullable AwakeningAbility awakening;
 	private static int selected;
 	/** The last selected slot that is not the separate one, counted without it. */
@@ -104,9 +101,7 @@ public final class ClientAbilities {
 
 	private static void apply(AbilityStatePayload payload) {
 		boolean wasAwakened = awakening != null;
-		ability = payload.ability().map(Abilities::get).orElse(null);
-		cooldown = payload.cooldown();
-		stacks = payload.stacks();
+		Ability ability = payload.ability().map(Abilities::get).orElse(null);
 		awakening = payload.awakened() && ability instanceof AwakeningAbility a ? a : null;
 		selected = awakening == null ? 0 : Math.max(0, payload.selected());
 		if (awakening == null) {
@@ -134,9 +129,6 @@ public final class ClientAbilities {
 	}
 
 	private static void reset() {
-		ability = null;
-		cooldown = 0;
-		stacks = 0;
 		awakening = null;
 		selected = 0;
 		barSlot = 0;
@@ -152,9 +144,6 @@ public final class ClientAbilities {
 			if (minecraft.player != null) {
 				ClientNet.send(AbilityButtonPayload.INSTANCE);
 			}
-		}
-		if (cooldown > 0) {
-			cooldown--;
 		}
 		for (int i = 0; i < skillCooldowns.length; i++) {
 			if (skillCooldowns[i] > 0) {
@@ -284,18 +273,6 @@ public final class ClientAbilities {
 
 	public static int selectedSlot() {
 		return selected;
-	}
-
-	public static @Nullable Ability ability() {
-		return ability;
-	}
-
-	public static int cooldown() {
-		return cooldown;
-	}
-
-	public static int stacks() {
-		return stacks;
 	}
 
 	public static int skillCooldown(int slot) {

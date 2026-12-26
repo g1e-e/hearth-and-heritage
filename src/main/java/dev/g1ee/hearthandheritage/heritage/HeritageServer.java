@@ -4,6 +4,7 @@ import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.ability.AbilityServer;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
+import dev.g1ee.hearthandheritage.network.HeritageChoosePayload;
 import dev.g1ee.hearthandheritage.network.HeritageSyncPayload;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -11,7 +12,6 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
@@ -57,7 +57,7 @@ public final class HeritageServer {
 	}
 
 	public static void init() {
-		ModNetworking.onHeritageChoose(HeritageServer::onChoose);
+		ModNetworking.receive(HeritageChoosePayload.TYPE, (player, payload) -> onChoose(player, payload.heritage().orElse(null)));
 		HeritageCommands.init();
 		ServerPlayerEvents.JOIN.register(player -> {
 			JOINED.add(player);
@@ -108,11 +108,6 @@ public final class HeritageServer {
 	public static @Nullable Heritage activeHeritage(ServerPlayer player) {
 		Identifier own = heritage(player);
 		return Heritages.get(Heritages.OPERATOR.id().equals(own) ? player.getAttached(OPERATOR_CHOICE) : own);
-	}
-
-	public static @Nullable HeritageTier tier(ServerPlayer player) {
-		// Tiers are not tracked per player yet: only Operator has a known tier.
-		return Heritages.OPERATOR.id().equals(heritage(player)) ? Heritages.OPERATOR_TIER : null;
 	}
 
 	// --- permission changes -----------------------------------------------------------------------
@@ -222,37 +217,29 @@ public final class HeritageServer {
 	// --- sync -------------------------------------------------------------------------------------
 
 	public static void sync(ServerPlayer player) {
-		HeritageTier tier = tier(player);
 		ModNetworking.send(player, new HeritageSyncPayload(
 				Optional.ofNullable(heritage(player)),
-				Optional.ofNullable(tier).map(HeritageTier::number),
 				Optional.ofNullable(operatorChoice(player))));
 	}
 
 	// --- development-only test hooks --------------------------------------------------------------
 
-	private static void requireDevelopment() {
-		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
-			throw new IllegalStateException("Heritage test hooks are only available in a development environment");
-		}
-	}
-
 	/** Same path as the client's choose packet. */
 	public static void chooseForTest(ServerPlayer player, @Nullable Identifier choice) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		onChoose(player, choice);
 	}
 
 	/** Same path as joining the server. */
 	public static void joinForTest(ServerPlayer player) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		JOINED.add(player);
 		refresh(player, true);
 	}
 
 	/** Gives the player a heritage directly, bypassing the rules (until the next refresh changes it). */
 	public static void setHeritageForTest(ServerPlayer player, @Nullable Identifier heritage) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		Heritage before = activeHeritage(player);
 		if (heritage == null) {
 			player.removeAttached(HERITAGE);

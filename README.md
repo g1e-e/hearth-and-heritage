@@ -79,7 +79,7 @@ Reload it in game with `/hearth_and_heritage reload` (admin permission).
 Abilities.register(id("dash"), new InstantAbility(40, player -> { /* ... */ return true; }));
 
 // A heritage that uses it:
-Heritages.registerBasic(new Heritage(id("windborn"), false, Optional.of(id("dash"))));
+Heritages.registerBasic(new Heritage(id("windborn"), Optional.of(id("dash"))));
 ```
 
 Awakening skills declare their inputs from shared pieces:

@@ -109,9 +109,7 @@ public final class HearthConfig {
 
 	/** Replaces the owner list in memory only (for GameTests). */
 	public static void setArtificeOwnersForTest(Set<UUID> owners) {
-		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
-			throw new IllegalStateException("Test hook used outside development");
-		}
+		HearthAndHeritage.requireDevelopment();
 		artificeOwners = Set.copyOf(owners);
 	}
 }

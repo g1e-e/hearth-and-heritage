@@ -3,8 +3,6 @@ package dev.g1ee.hearthandheritage.ability;
 import org.jspecify.annotations.Nullable;
 import net.minecraft.resources.Identifier;
 
-import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -28,9 +26,5 @@ public final class Abilities {
 
 	public static @Nullable Ability get(@Nullable Identifier id) {
 		return id == null ? null : BY_ID.get(id);
-	}
-
-	public static Collection<Ability> all() {
-		return Collections.unmodifiableCollection(BY_ID.values());
 	}
 }

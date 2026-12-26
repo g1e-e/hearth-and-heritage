@@ -3,9 +3,7 @@ package dev.g1ee.hearthandheritage.network;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import org.jspecify.annotations.Nullable;
 
 import java.util.function.BiConsumer;
 
@@ -30,11 +28,6 @@ public final class ModNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(AbilityButtonPayload.TYPE, AbilityButtonPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningSelectPayload.TYPE, AwakeningSelectPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningInputPayload.TYPE, AwakeningInputPayload.CODEC);
-	}
-
-	public static void onHeritageChoose(BiConsumer<ServerPlayer, @Nullable Identifier> handler) {
-		ServerPlayNetworking.registerGlobalReceiver(HeritageChoosePayload.TYPE,
-				(payload, context) -> handler.accept(context.player(), payload.heritage().orElse(null)));
 	}
 
 	public static <T extends CustomPacketPayload> void receive(CustomPacketPayload.Type<T> type, BiConsumer<ServerPlayer, T> handler) {

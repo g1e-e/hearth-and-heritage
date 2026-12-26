@@ -404,43 +404,30 @@ public final class AbilityServer {
 		AbilityState state = player.getAttached(STATE);
 		Ability ability = currentAbility(player);
 		long now = now(player);
-		int cooldown = 0;
-		int stacks = 0;
 		List<Integer> skillCooldowns = new ArrayList<>();
-		if (state != null && ability != null) {
-			cooldown = (int) state.cooldownLeft(ability.id(), now);
-			stacks = state.stacksOf(ability.id());
-			if (state.awakening != null) {
-				for (Optional<AwakeningSkill> slot : state.awakening.slots(player)) {
-					skillCooldowns.add(slot.map(skill -> (int) skill.longestCooldown(id -> state.cooldownLeft(id, now))).orElse(0));
-				}
+		if (ability != null && state != null && state.awakening != null) {
+			for (Optional<AwakeningSkill> slot : state.awakening.slots(player)) {
+				skillCooldowns.add(slot.map(skill -> (int) skill.longestCooldown(id -> state.cooldownLeft(id, now))).orElse(0));
 			}
 		}
 		boolean awakened = state != null && state.awakening != null;
-		ModNetworking.send(player, new AbilityStatePayload(Optional.ofNullable(ability).map(Ability::id), cooldown, stacks,
-				awakened, awakened ? state.selected : 0, skillCooldowns));
+		ModNetworking.send(player, new AbilityStatePayload(Optional.ofNullable(ability).map(Ability::id), awakened, awakened ? state.selected : 0, skillCooldowns));
 	}
 
 	// --- development-only test hooks --------------------------------------------------------------
 
-	private static void requireDevelopment() {
-		if (!net.fabricmc.loader.api.FabricLoader.getInstance().isDevelopmentEnvironment()) {
-			throw new IllegalStateException("Ability test hooks are only available in a development environment");
-		}
-	}
-
 	public static void pressButtonForTest(ServerPlayer player) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		onButton(player);
 	}
 
 	public static void selectForTest(ServerPlayer player, int slot) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		onSelect(player, slot);
 	}
 
 	public static void inputForTest(ServerPlayer player, int slot, InputButton button, boolean pressed, int clientKeys) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		onInput(player, slot, button, pressed, clientKeys);
 	}
 }

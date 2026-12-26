@@ -104,14 +104,14 @@ public final class ClientKindling {
 			return List.of();
 		}
 		if (!confirmingRevert) {
-			return List.of(HeritageHudButton.action(
+			return List.of(new HeritageHudButton(
 					Component.translatable("gui.hearth_and_heritage.kindling.revert"),
 					Component.translatable("gui.hearth_and_heritage.kindling.revert.tooltip", Kindling.displayName(false)), () -> setConfirming(true)));
 		}
 		return List.of(
 				// Cancel takes the revert button's place, so a double-click does not confirm.
-				HeritageHudButton.action(CommonComponents.GUI_CANCEL, null, () -> setConfirming(false)),
-				HeritageHudButton.action(Component.translatable("gui.hearth_and_heritage.kindling.revert.confirm"),
+				new HeritageHudButton(CommonComponents.GUI_CANCEL, null, () -> setConfirming(false)),
+				new HeritageHudButton(Component.translatable("gui.hearth_and_heritage.kindling.revert.confirm"),
 						Component.translatable("gui.hearth_and_heritage.kindling.revert.confirm.tooltip", attunedName()), () -> {
 							setConfirming(false);
 							ClientNet.send(KindlingRevertPayload.INSTANCE);

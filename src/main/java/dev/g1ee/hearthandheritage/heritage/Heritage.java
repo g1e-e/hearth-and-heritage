@@ -10,10 +10,9 @@ import java.util.Optional;
  * attachments of {@link HeritageServer}; this record only describes the heritage itself.
  *
  * @param id      registry id, also used for the translation key {@code heritage.<namespace>.<path>}
- * @param unique  true when only configured players can ever hold this heritage
  * @param ability the ability the ability button uses while this heritage is active, if any
  */
-public record Heritage(Identifier id, boolean unique, Optional<Identifier> ability) {
+public record Heritage(Identifier id, Optional<Identifier> ability) {
 	public String translationKey() {
 		return this.id.toLanguageKey("heritage");
 	}

@@ -129,8 +129,8 @@ public final class TestContent implements ModInitializer {
 				record(player, "exit");
 			}
 		});
-		instantHeritage = Heritages.register(new Heritage(id("instant"), false, Optional.of(id("instant"))));
-		stackingHeritage = Heritages.register(new Heritage(id("stacking"), false, Optional.of(id("stacking"))));
-		awakeningHeritage = Heritages.register(new Heritage(id("awakening"), false, Optional.of(id("awakening"))));
+		instantHeritage = Heritages.register(new Heritage(id("instant"), Optional.of(id("instant"))));
+		stackingHeritage = Heritages.register(new Heritage(id("stacking"), Optional.of(id("stacking"))));
+		awakeningHeritage = Heritages.register(new Heritage(id("awakening"), Optional.of(id("awakening"))));
 	}
 }

@@ -264,27 +264,26 @@ public final class CreateSupport implements FreezeSupport {
 					ConnectivityHandler.splitMulti(main);
 				}
 			}
-			case TrackBlockEntity track when track.getConnections().keySet().stream().anyMatch(end -> !goes(swap, end, step)) -> {
-				track.removeInboundConnections(true); // curves drop as items, like when the track is broken
-				track.getConnections().clear();
-			}
+			case TrackBlockEntity track when track.getConnections().keySet().stream().anyMatch(end -> !goes(swap, end, step)) -> dropCurves(track);
 			case null, default -> {
 			}
 		}
 	}
 
+	/** As items, like when the track is broken. */
+	private static void dropCurves(TrackBlockEntity track) {
+		track.removeInboundConnections(true);
+		track.getConnections().clear();
+	}
+
 	@Override
 	public void beforeTake(ServerLevel level, BlockPos pos) {
-		switch (level.getBlockEntity(pos)) {
-			case MechanicalBearingBlockEntity bearing -> bearing.disassemble();
-			case ClockworkBearingBlockEntity bearing -> bearing.disassemble();
-			case LinearActuatorBlockEntity actuator -> actuator.disassemble();
+		BlockEntity entity = level.getBlockEntity(pos);
+		setDown(entity);
+		switch (entity) {
 			case FluidTankBlockEntity tank when tank.getControllerBE() != null -> ConnectivityHandler.splitMulti(tank.getControllerBE());
 			case ItemVaultBlockEntity vault when vault.getControllerBE() != null -> ConnectivityHandler.splitMulti(vault.getControllerBE());
-			case TrackBlockEntity track -> {
-				track.removeInboundConnections(true);
-				track.getConnections().clear();
-			}
+			case TrackBlockEntity track -> dropCurves(track);
 			case null, default -> {
 			}
 		}

@@ -13,7 +13,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -266,21 +265,15 @@ public final class KindlingServer {
 
 	// --- development-only test hooks --------------------------------------------------------------
 
-	private static void requireDevelopment() {
-		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
-			throw new IllegalStateException("Kindling test hooks are only available in a development environment");
-		}
-	}
-
 	/** Counts this many ticks of use of an artifact at once. */
 	public static void addProgressForTest(ServerPlayer player, Artifact artifact, int ticks) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		addProgress(player, artifact, ticks);
 	}
 
 	/** Same path as the client's revert packet. */
 	public static void revertForTest(ServerPlayer player) {
-		requireDevelopment();
+		HearthAndHeritage.requireDevelopment();
 		revert(player);
 	}
 }
