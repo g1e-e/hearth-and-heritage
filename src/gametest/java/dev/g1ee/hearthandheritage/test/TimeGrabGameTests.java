@@ -12,10 +12,12 @@ import dev.g1ee.hearthandheritage.timefreeze.TimeFreeze;
 import dev.g1ee.hearthandheritage.worldheart.WorldHeart;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,6 +28,8 @@ import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
+import net.minecraft.world.level.block.piston.MovingPistonBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
@@ -122,12 +126,15 @@ public final class TimeGrabGameTests {
 		BlockPos chest = new BlockPos(0, 1, 0);
 		BlockPos cauldron = new BlockPos(1, 1, 0);
 		BlockPos bedrock = new BlockPos(0, 2, 0);
+		BlockPos portal = new BlockPos(2, 3, 2);
 		Vec3i by = new Vec3i(4, 0, 0);
 		helper.setBlock(chest, Blocks.CHEST);
 		helper.getBlockEntity(chest, ChestBlockEntity.class).setItem(5, new ItemStack(Items.DIAMOND, 7));
 		helper.setBlock(cauldron, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 2));
 		helper.setBlock(bedrock, Blocks.BEDROCK);
 		helper.setBlock(bedrock.offset(by), Blocks.GOLD_BLOCK);
+		helper.setBlock(portal, Blocks.END_PORTAL);
+		helper.setBlock(portal.offset(by), Blocks.IRON_BLOCK);
 		helper.setBlock(chest.offset(by), Blocks.BARREL);
 		Pig here = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
 		Pig there = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1).offset(by));
@@ -138,11 +145,54 @@ public final class TimeGrabGameTests {
 		helper.assertBlockPresent(Blocks.CHEST, chest.offset(by));
 		check(helper, helper.getBlockEntity(chest.offset(by), ChestBlockEntity.class).getItem(5).getCount() == 7, "the chest lost its diamonds");
 		check(helper, helper.getBlockState(cauldron.offset(by)).getValue(LayeredCauldronBlock.LEVEL) == 2, "the cauldron lost water");
-		helper.assertBlockPresent(Blocks.BEDROCK, bedrock);
-		helper.assertBlockPresent(Blocks.GOLD_BLOCK, bedrock.offset(by));
+		helper.assertBlockPresent(Blocks.GOLD_BLOCK, bedrock);
+		helper.assertBlockPresent(Blocks.BEDROCK, bedrock.offset(by));
+		helper.assertBlockPresent(Blocks.IRON_BLOCK, portal);
+		helper.assertBlockPresent(Blocks.END_PORTAL, portal.offset(by));
 		check(helper, here.position().equals(hereAt.add(4, 0, 0)) && there.position().equals(thereAt.add(-4, 0, 0)), "the pigs did not trade places");
 		helper.assertEntityNotPresent(EntityType.ITEM);
 		helper.succeed();
+	}
+
+	@GameTest
+	public void netherPortalStaysLit(GameTestHelper helper) {
+		Vec3i by = new Vec3i(0, 0, 3);
+		for (int x = 0; x < 4; x++) {
+			for (int y = 1; y < 6; y++) {
+				boolean frame = x == 0 || x == 3 || y == 1 || y == 5;
+				helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, 1)), (frame ? Blocks.OBSIDIAN : Blocks.NETHER_PORTAL).defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			}
+		}
+		swap(helper, box(helper, new BlockPos(0, 1, 0), 5), by);
+		helper.runAfterDelay(5, () -> {
+			for (int x = 1; x < 3; x++) {
+				for (int y = 2; y < 5; y++) {
+					BlockPos pos = new BlockPos(x, y, 1);
+					helper.assertBlockPresent(Blocks.AIR, pos);
+					helper.assertBlockPresent(Blocks.NETHER_PORTAL, pos.offset(by));
+					check(helper, helper.getLevel().getPoiManager().existsAtPosition(PoiTypes.NETHER_PORTAL, helper.absolutePos(pos.offset(by))), "nothing finds the portal there");
+				}
+			}
+			helper.succeed();
+		});
+	}
+
+	/** What a piston is just pushing arrives, too. */
+	@GameTest
+	public void movingPistonArrives(GameTestHelper helper) {
+		BlockPos at = new BlockPos(1, 2, 1);
+		Vec3i by = new Vec3i(4, 0, 0);
+		BlockState moving = Blocks.MOVING_PISTON.defaultBlockState();
+		BlockPos absolute = helper.absolutePos(at);
+		helper.getLevel().setBlock(absolute, moving, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		helper.getLevel().setBlockEntity(MovingPistonBlock.newMovingBlockEntity(absolute, moving, Blocks.DIAMOND_BLOCK.defaultBlockState(), Direction.UP, true, false));
+		helper.setBlock(at.offset(by), Blocks.GOLD_BLOCK);
+		swap(helper, box(helper, new BlockPos(0, 1, 0), 3), by);
+		helper.runAfterDelay(10, () -> {
+			helper.assertBlockPresent(Blocks.GOLD_BLOCK, at);
+			helper.assertBlockPresent(Blocks.DIAMOND_BLOCK, at.offset(by));
+			helper.succeed();
+		});
 	}
 
 	/** Where the two cubes overlap, no block may be lost or doubled. */

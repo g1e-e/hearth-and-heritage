@@ -1,7 +1,6 @@
 package dev.g1ee.hearthandheritage.timefreeze;
 
 import com.mojang.logging.LogUtils;
-import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.network.SwappedPayload;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
@@ -11,14 +10,12 @@ import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
@@ -49,8 +46,6 @@ import java.util.function.UnaryOperator;
  */
 public final class BoxSwap {
 	private static final Logger LOGGER = LogUtils.getLogger();
-	/** Bedrock and the inside of portals. */
-	static final TagKey<Block> IMMOVABLE = TagKey.create(Registries.BLOCK, HearthAndHeritage.id("world_heart_immovable"));
 	/** Only tells the clients: nothing drops, pops off or reacts while half of it is still missing. */
 	private static final int QUIETLY = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
 	private static final long STAYS = Long.MIN_VALUE;
@@ -146,8 +141,9 @@ public final class BoxSwap {
 
 	// --- blocks -----------------------------------------------------------------------------------
 
+	/** Every block moves, bedrock and portals too. Only places outside the world or where the player may not build stay. */
 	private boolean isMovable(BlockPos pos) {
-		return level.isInWorldBounds(pos) && level.isLoaded(pos) && !level.getBlockState(pos).is(IMMOVABLE) && level.mayInteract(player, pos);
+		return level.isInWorldBounds(pos) && level.isLoaded(pos) && level.mayInteract(player, pos);
 	}
 
 	private void plan() {
@@ -221,8 +217,16 @@ public final class BoxSwap {
 	}
 
 	private void load(Lifted block) {
-		BlockEntity entity = block.data == null ? null : level.getBlockEntity(block.to);
+		if (block.data == null) {
+			return;
+		}
+		BlockEntity entity = level.getBlockEntity(block.to);
 		if (entity == null) {
+			// What a piston is pushing does not come with its data by itself.
+			entity = BlockEntity.loadStatic(block.to, block.state, block.data, level.registryAccess());
+			if (entity != null) {
+				level.setBlockEntity(entity);
+			}
 			return;
 		}
 		try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(entity.problemPath(), LOGGER)) {

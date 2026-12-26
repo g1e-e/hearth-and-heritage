@@ -80,7 +80,7 @@ final class SableGrabTest {
 
 	private static Contents contents(ServerLevel level) {
 		Map<BlockPos, BlockState> blocks = moving(level);
-		for (BlockPos pos : BlockPos.betweenClosed(-45, -63, -31, 45, 0, 59)) {
+		for (BlockPos pos : BlockPos.betweenClosed(-45, -64, -31, 45, 0, 59)) {
 			BlockState state = level.getBlockState(pos);
 			if (!state.isAir()) {
 				blocks.put(pos.immutable(), state);
