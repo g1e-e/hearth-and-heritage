@@ -9,9 +9,8 @@ eventually, its own ability on the ability key.
 
 ## What is in it
 
-- **Heritages.** Each player holds at most one. Operators hold **Operator** (Ascended) and can pick
-  any other heritage from the heritage panel in the inventory. **Artifice** is unique and goes to the
-  players listed in the config. **Kindling** is unique and only ever g1ee_'s (see below). Everyone else rolls from the basic pool on first join, which is
+- **Heritages.** Each player holds at most one, shown on the heritage panel in the inventory. **Kindling** is
+  unique and only ever g1ee_'s (see below). Everyone else rolls from the basic pool on first join, which is
   empty for now.
 - **Abilities.** One ability key (G by default). A heritage's ability is one of:
   - **Instant**: the key runs it once, then it cools down.
@@ -65,7 +64,6 @@ eventually, its own ability on the ability key.
 
 ```json
 {
-  "artificeOwners": ["0aee8800-bc21-4eea-81f5-f188daf537ef"],
   "attunementHours": 25.0
 }
 ```

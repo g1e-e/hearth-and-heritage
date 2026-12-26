@@ -24,7 +24,6 @@ public final class ModNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(SwappedPayload.TYPE, SwappedPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(FreezeAimPayload.TYPE, FreezeAimPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KindlingRevertPayload.TYPE, KindlingRevertPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(HeritageChoosePayload.TYPE, HeritageChoosePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AbilityButtonPayload.TYPE, AbilityButtonPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningSelectPayload.TYPE, AwakeningSelectPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AwakeningInputPayload.TYPE, AwakeningInputPayload.CODEC);
