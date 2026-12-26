@@ -17,14 +17,14 @@ import java.util.List;
 
 /**
  * The World Heart, the most powerful artifact. It is made from a dragon egg, see
- * {@link WorldHeartRitual}. Its power is {@link TimeGrab}.
+ * {@link WorldHeartRitual}. Its power is {@link TimeGrab}, and its passive {@link NeverHungry}.
  */
 public final class WorldHeart {
 	public static final Identifier ID = HearthAndHeritage.id("world_heart");
 	private static final ResourceKey<Item> KEY = ResourceKey.create(Registries.ITEM, ID);
 	public static final Item ITEM = Registry.register(BuiltInRegistries.ITEM, KEY,
 			new Item(new Item.Properties().setId(KEY).stacksTo(1).rarity(Rarity.EPIC).fireResistant()));
-	public static final Artifact ARTIFACT = Artifacts.register(Artifact.of(ID, ITEM, TimeGrab.BINDINGS, List.of(), 1.0));
+	public static final Artifact ARTIFACT = Artifacts.register(Artifact.of(ID, ITEM, TimeGrab.BINDINGS, List.of(new NeverHungry()), 1.0));
 
 	private WorldHeart() {
 	}

@@ -19,4 +19,9 @@ public interface ArtifactPassive {
 	/** Called every server tick between {@link #start} and {@link #stop}. */
 	default void tick(ServerPlayer player) {
 	}
+
+	/** Whether the player can eat without being hungry. Asked on both sides. */
+	default boolean canAlwaysEat() {
+		return false;
+	}
 }

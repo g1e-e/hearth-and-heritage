@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.kindling;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.ability.Abilities;
+import dev.g1ee.hearthandheritage.ability.AbilityServer;
 import dev.g1ee.hearthandheritage.ability.AwakeningSkill;
 import dev.g1ee.hearthandheritage.heritage.Heritage;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -50,6 +52,9 @@ public final class Kindling {
 		boolean isActive(Player player);
 
 		Optional<Identifier> attuned();
+
+		/** The selected side hotbar slot, or -1 while not awakened. */
+		int selectedSlot();
 	}
 
 	private static @Nullable ClientView clientView;
@@ -139,6 +144,41 @@ public final class Kindling {
 			slots.add(Optional.ofNullable(Artifacts.of(equipped.getItem(i))));
 		}
 		return slots;
+	}
+
+	/** Side hotbar slot selected while awakened with this heritage, or -1. */
+	private static int selectedSlot(Player player) {
+		if (player instanceof ServerPlayer serverPlayer) {
+			return AbilityServer.awakening(serverPlayer) == AWAKENING ? AbilityServer.selectedSlot(serverPlayer) : -1;
+		}
+		return clientView == null ? -1 : clientView.selectedSlot();
+	}
+
+	/** The artifacts whose passives work right now: the attuned one, and the selected one while awakened. */
+	static Set<Artifact> passiveArtifacts(Player player) {
+		Set<Artifact> artifacts = new LinkedHashSet<>();
+		if (!player.isAlive() || player.isSpectator() || !isActive(player)) {
+			return artifacts;
+		}
+		attuned(player).map(Artifacts::get).ifPresent(artifacts::add);
+		int selected = selectedSlot(player);
+		if (selected >= 0) {
+			List<Optional<Artifact>> hotbar = hotbar(player);
+			if (selected < hotbar.size()) {
+				hotbar.get(selected).ifPresent(artifacts::add);
+			}
+		}
+		return artifacts;
+	}
+
+	/** Whether a passive lets the player eat without being hungry. */
+	public static boolean canAlwaysEat(Player player) {
+		for (Artifact artifact : passiveArtifacts(player)) {
+			if (artifact.passives().stream().anyMatch(ArtifactPassive::canAlwaysEat)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	static List<Optional<AwakeningSkill>> skills(Player player) {

@@ -28,7 +28,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /** Server side of Kindling: artifact slots, passives, attunement, evolving and reverting. */
@@ -137,24 +136,8 @@ public final class KindlingServer {
 
 	// --- passives ---------------------------------------------------------------------------------
 
-	private static Set<Artifact> wantedPassives(ServerPlayer player) {
-		Set<Artifact> wanted = new LinkedHashSet<>();
-		if (!player.isAlive() || player.isSpectator() || !Kindling.isActive(player)) {
-			return wanted;
-		}
-		Kindling.attuned(player).map(Artifacts::get).ifPresent(wanted::add);
-		if (AbilityServer.awakening(player) == Kindling.AWAKENING) {
-			List<Optional<Artifact>> hotbar = Kindling.hotbar(player);
-			int selected = AbilityServer.selectedSlot(player);
-			if (selected < hotbar.size()) {
-				hotbar.get(selected).ifPresent(wanted::add);
-			}
-		}
-		return wanted;
-	}
-
 	private static void tickPassives(ServerPlayer player) {
-		Set<Artifact> wanted = wantedPassives(player);
+		Set<Artifact> wanted = Kindling.passiveArtifacts(player);
 		Runtime runtime = player.getAttached(RUNTIME);
 		if (runtime == null) {
 			if (wanted.isEmpty()) {
