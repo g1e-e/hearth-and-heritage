@@ -141,6 +141,8 @@ final class SableGrabTest {
 				((Container) level.getBlockEntity(CORNER.offset(8, 2, 8))).setItem(3, new ItemStack(Items.EMERALD, 17));
 			});
 			context.waitTicks(20);
+			// The sky a wither darkened in an earlier test clears up slowly, also in a new world.
+			context.waitFor(client -> client.gameRenderer.getBossOverlayWorldDarkening(1.0F) <= 0.0F);
 			Contents before = server.computeOnServer(s -> contents(s.overworld()));
 			server.runCommand("sable assemble area -4 -50 10 4 -48 18");
 			context.waitTicks(8);
