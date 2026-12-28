@@ -115,6 +115,9 @@ New conditions are added once in `InputConditions` and reused by every skill. Se
 
 CI runs all of them on every push and keeps the client screenshots as a build artifact.
 
+Every merge to `main` also puts a jar on the [releases page](https://github.com/g1e-e/hearth-and-heritage/releases),
+numbered with the version in `gradle.properties` plus a build number. Raise that version by hand for a bigger update.
+
 `./gradlew runClientGameTest -PwithCreate` adds Create Fly and the tests for its contraptions and trains.
 `-PsableJar=<path to a Sable jar>` does the same for Sable. CI does not run that one: there is no official Sable for this
 Minecraft version, so it was tested with an unofficial port. Only `compat/` and the `mixin/create/` and `mixin/sable/`
