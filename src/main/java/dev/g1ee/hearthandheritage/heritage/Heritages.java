@@ -3,7 +3,9 @@ package dev.g1ee.hearthandheritage.heritage;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -11,14 +13,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
- * Every heritage that exists. {@link Kindling} is unique and registers itself. The basic pool, which
- * players roll from, is empty until basic heritages are added with {@link #registerBasic}.
+ * Every heritage that exists. {@link Kindling} is unique. Everyone else rolls from the basic
+ * pool, which heritages join with {@link #registerBasic}.
  */
 public final class Heritages {
 	private static final Map<Identifier, Heritage> BY_ID = new LinkedHashMap<>();
 	private static final List<Heritage> BASIC_POOL = new ArrayList<>();
+
+	/** What the client knows about its own player; set by the client mod. */
+	private static Function<Player, @Nullable Heritage> clientView = player -> null;
 
 	private Heritages() {
 	}
@@ -40,6 +46,15 @@ public final class Heritages {
 
 	public static @Nullable Heritage get(@Nullable Identifier id) {
 		return id == null ? null : BY_ID.get(id);
+	}
+
+	/** The player's heritage right now, or null. On the client this is known only for its own player. */
+	public static @Nullable Heritage active(Player player) {
+		return player instanceof ServerPlayer serverPlayer ? HeritageServer.activeHeritage(serverPlayer) : clientView.apply(player);
+	}
+
+	public static void setClientView(Function<Player, @Nullable Heritage> view) {
+		clientView = view;
 	}
 
 	public static List<Heritage> basicPool() {

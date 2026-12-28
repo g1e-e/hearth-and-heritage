@@ -83,7 +83,7 @@ public final class KindlingGameTests {
 		ServerPlayer other = player(helper);
 		HeritageServer.setHeritageForTest(other, Kindling.ID);
 		HeritageServer.joinForTest(other);
-		check(helper, HeritageServer.activeHeritage(other) == null, "someone else kept Kindling");
+		check(helper, HeritageServer.activeHeritage(other) != Kindling.HERITAGE, "someone else kept Kindling");
 		remove(helper, other);
 
 		ServerPlayer owner = kindling(helper);

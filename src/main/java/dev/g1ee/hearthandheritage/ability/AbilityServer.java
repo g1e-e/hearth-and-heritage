@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Runs abilities on the server. The client only reports "button pressed", "slot selected" and
+ * Runs abilities on the server. The client only reports "button pressed/released", "slot selected" and
  * "click pressed/released"; everything else (which ability, cooldowns, stacks, conditions, which
  * binding fires) is decided here.
  */
@@ -46,7 +46,13 @@ public final class AbilityServer {
 	}
 
 	public static void init() {
-		ModNetworking.receive(AbilityButtonPayload.TYPE, (player, payload) -> onButton(player));
+		ModNetworking.receive(AbilityButtonPayload.TYPE, (player, payload) -> {
+			if (payload.pressed()) {
+				onButton(player);
+			} else {
+				onButtonReleased(player);
+			}
+		});
 		ModNetworking.receive(AwakeningSelectPayload.TYPE, (player, payload) -> onSelect(player, payload.slot()));
 		ModNetworking.receive(AwakeningInputPayload.TYPE, (player, payload) ->
 				onInput(player, payload.slot(), payload.button(), payload.pressed(), payload.clientKeys()));
@@ -58,11 +64,11 @@ public final class AbilityServer {
 		ServerPlayerEvents.JOIN.register(AbilityServer::sync);
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) {
-				endAwakening(player);
+				endRunning(player);
 			}
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> sync(newPlayer));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> endAwakening(handler.player));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> endRunning(handler.player));
 	}
 
 	// --- reads ------------------------------------------------------------------------------------
@@ -116,6 +122,10 @@ public final class AbilityServer {
 			return;
 		}
 		AbilityState state = player.getAttachedOrCreate(STATE);
+		if (state.holding != null) {
+			state.holdReleased &= state.holding != ability; // pressed again before it was over
+			return;
+		}
 		long now = now(player);
 		if (ability instanceof AwakeningAbility awakening && state.awakening == awakening) {
 			endAwakening(player);
@@ -131,6 +141,14 @@ public final class AbilityServer {
 				if (instant.activate(player)) {
 					state.startCooldown(ability.id(), ability.cooldownTicks(), now);
 				}
+			}
+			case HeldAbility held -> {
+				if (!held.start(player)) {
+					return;
+				}
+				state.holding = held;
+				state.holdingTicks = 0;
+				state.holdReleased = false;
 			}
 			case StackingAbility stacking -> {
 				int old = state.stacksOf(stacking.id());
@@ -159,6 +177,31 @@ public final class AbilityServer {
 		sync(player);
 	}
 
+	private static void onButtonReleased(ServerPlayer player) {
+		AbilityState state = player.getAttached(STATE);
+		if (state != null && state.holding != null) {
+			state.holdReleased = true;
+		}
+	}
+
+	private static void endHolding(ServerPlayer player, AbilityState state) {
+		HeldAbility holding = state.holding;
+		if (holding != null) {
+			state.holding = null;
+			state.startCooldown(holding.id(), holding.cooldownTicks(), now(player));
+			holding.stop(player);
+		}
+	}
+
+	/** Ends a held ability or an awakening, whichever is on. */
+	private static void endRunning(ServerPlayer player) {
+		AbilityState state = player.getAttached(STATE);
+		if (state != null) {
+			endHolding(player, state);
+			endAwakening(player);
+		}
+	}
+
 	private static String seconds(long ticks) {
 		return String.format(java.util.Locale.ROOT, "%.1f", ticks / 20.0);
 	}
@@ -178,13 +221,13 @@ public final class AbilityServer {
 		sync(player);
 	}
 
-	/** The active heritage changed: end the awakening and drop every stack. */
+	/** The active heritage changed: end what is running and drop every stack. */
 	public static void onHeritageChanged(ServerPlayer player) {
 		AbilityState state = player.getAttached(STATE);
 		if (state == null) {
 			return;
 		}
-		endAwakening(player);
+		endRunning(player);
 		clearStacks(player, state);
 		sync(player);
 	}
@@ -310,6 +353,10 @@ public final class AbilityServer {
 		}
 		long now = now(player);
 		boolean changed = tickStacks(player, state, now);
+		if (state.holding != null && (state.holdReleased && state.holdingTicks >= state.holding.minTicks()
+				|| !canAct(player) || !state.holding.tick(player, state.holdingTicks++))) {
+			endHolding(player, state);
+		}
 		AwakeningAbility awakening = state.awakening;
 		if (awakening != null) {
 			int awakenedTicks = (int) (now - state.awakenedAt);
@@ -419,6 +466,11 @@ public final class AbilityServer {
 	public static void pressButtonForTest(ServerPlayer player) {
 		HearthAndHeritage.requireDevelopment();
 		onButton(player);
+	}
+
+	public static void releaseButtonForTest(ServerPlayer player) {
+		HearthAndHeritage.requireDevelopment();
+		onButtonReleased(player);
 	}
 
 	public static void selectForTest(ServerPlayer player, int slot) {

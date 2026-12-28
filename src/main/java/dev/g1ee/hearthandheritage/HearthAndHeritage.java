@@ -3,6 +3,7 @@ package dev.g1ee.hearthandheritage;
 import dev.g1ee.hearthandheritage.ability.AbilityServer;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
 import dev.g1ee.hearthandheritage.compat.Compat;
+import dev.g1ee.hearthandheritage.ember.Ember;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
@@ -25,6 +26,7 @@ public class HearthAndHeritage implements ModInitializer {
 		AbilityServer.init();
 		Kindling.init();
 		WorldHeart.init();
+		Ember.init();
 		Compat.init();
 		LOGGER.info("Hearth & Heritage initialized.");
 	}

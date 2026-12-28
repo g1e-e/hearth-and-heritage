@@ -4,8 +4,12 @@
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
 		"AbstractContainerMenuMixin",
+		"AbstractFurnaceBlockEntityMixin",
 		"InventoryMenuMixin",
+		"ItemStackMixin",
+		"LighterItemMixin",
 		"LightningBoltMixin",
+		"LivingEntityMixin",
 		"PlayerMixin",
 		"timefreeze.BlockStateBaseMixin",
 		"timefreeze.EntityMixin",

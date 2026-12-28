@@ -1,0 +1,6 @@
+{
+  "message_id": "hearth_and_heritage.fire_breath",
+  "exhaustion": 0.1,
+  "scaling": "when_caused_by_living_non_player",
+  "effects": "burning"
+}

@@ -13,6 +13,7 @@
 			"dev.g1ee.hearthandheritage.test.AbilityGameTests",
 			"dev.g1ee.hearthandheritage.test.AwakeningGameTests",
 			"dev.g1ee.hearthandheritage.test.KindlingGameTests",
+			"dev.g1ee.hearthandheritage.test.EmberGameTests",
 			"dev.g1ee.hearthandheritage.test.WorldHeartGameTests",
 			"dev.g1ee.hearthandheritage.test.TimeGrabGameTests",
 			"dev.g1ee.hearthandheritage.test.FrozenShotGameTests"
@@ -20,6 +21,7 @@
 		"fabric-client-gametest": [
 			"dev.g1ee.hearthandheritage.test.ClientSmokeTest",
 			"dev.g1ee.hearthandheritage.test.ClientKindlingTest",
+			"dev.g1ee.hearthandheritage.test.ClientEmberTest",
 			"dev.g1ee.hearthandheritage.test.ClientWorldHeartTest",
 			"dev.g1ee.hearthandheritage.test.ClientTimeGrabTest",
 			"dev.g1ee.hearthandheritage.test.ClientFrozenFireTest",

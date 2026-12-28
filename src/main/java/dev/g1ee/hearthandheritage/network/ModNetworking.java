@@ -19,6 +19,7 @@ public final class ModNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(HeritageSyncPayload.TYPE, HeritageSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AbilityStatePayload.TYPE, AbilityStatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(KindlingSyncPayload.TYPE, KindlingSyncPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(EmberFuelPayload.TYPE, EmberFuelPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(FreezeBoxPayload.TYPE, FreezeBoxPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ContraptionBlocksTakenPayload.TYPE, ContraptionBlocksTakenPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(SwappedPayload.TYPE, SwappedPayload.CODEC);
