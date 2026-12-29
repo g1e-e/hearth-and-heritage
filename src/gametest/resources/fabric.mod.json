@@ -29,6 +29,12 @@
 			"dev.g1ee.hearthandheritage.test.ClientCompatTest"
 		]
 	},
+	"mixins": [
+		{
+			"config": "hearth_and_heritage_gametest.client.mixins.json",
+			"environment": "client"
+		}
+	],
 	"depends": {
 		"hearth_and_heritage": "*",
 		"fabric-gametest-api-v1": "*"
