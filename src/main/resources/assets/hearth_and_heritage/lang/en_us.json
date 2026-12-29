@@ -27,5 +27,8 @@
   "gui.hearth_and_heritage.heritage_button": "Heritage",
   "key.hearth_and_heritage.ability": "Ability",
   "key.category.hearth_and_heritage.hearth_and_heritage": "Hearth & Heritage",
-  "commands.hearth_and_heritage.reload": "Reloaded the Hearth & Heritage config"
+  "commands.hearth_and_heritage.reload": "Reloaded the Hearth & Heritage config",
+  "commands.hearth_and_heritage.heritage.single": "Switched %s to the %s heritage",
+  "commands.hearth_and_heritage.heritage.multiple": "Switched %s players to the %s heritage",
+  "commands.hearth_and_heritage.heritage.cannot_hold": "%s can only be held by its owner"
 }

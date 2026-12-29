@@ -11,7 +11,7 @@ eventually, its own ability on the ability key.
 
 - **Heritages.** Each player holds at most one, shown on the heritage panel in the inventory. **Kindling** is
   unique and only ever g1ee_'s (see below). Everyone else rolls from the basic pool on first join. **Ember** is
-  the only heritage in it so far, so everyone else is an Ember.
+  the only heritage in it so far, so everyone else is an Ember. An admin can switch anyone's heritage (see Commands).
 - **Abilities.** One ability key (G by default). A heritage's ability is one of:
   - **Instant**: the key runs it once, then it cools down.
   - **Held**: it runs for as long as the key is held; a tap runs it for a moment.
@@ -91,7 +91,15 @@ eventually, its own ability on the ability key.
 }
 ```
 
-Reload it in game with `/hearth_and_heritage reload` (admin permission).
+## Commands
+
+Both need admin permission, or cheats in singleplayer.
+
+- `/hearth_and_heritage heritage <heritage> [players]` switches players to a heritage, yourself if you name nobody:
+  `/hearth_and_heritage heritage ember`. It lasts through dying and rejoining. Kindling still only works for g1ee_, who
+  gets back to it with `/hearth_and_heritage heritage kindling`. Equipped artifacts go back to the inventory; attunement
+  and an Ember's fuel wait until the player switches back.
+- `/hearth_and_heritage reload` re-reads the config.
 
 ## Adding content
 

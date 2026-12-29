@@ -1,5 +1,6 @@
 package dev.g1ee.hearthandheritage.heritage;
 
+import com.mojang.serialization.Codec;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.ability.AbilityServer;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
@@ -19,7 +20,7 @@ import java.util.Optional;
  * Server side of heritage assignment.
  *
  * <ul>
- *   <li>The owner of {@link Kindling} always holds it.</li>
+ *   <li>The owner of {@link Kindling} holds it, unless an admin switched them to something else.</li>
  *   <li>Everyone else rolls from the basic pool on first join; with the pool empty they have no heritage.</li>
  * </ul>
  *
@@ -28,6 +29,9 @@ import java.util.Optional;
 public final class HeritageServer {
 	private static final AttachmentType<Identifier> HERITAGE = AttachmentRegistry.create(HearthAndHeritage.id("heritage"),
 			builder -> builder.persistent(Identifier.CODEC).copyOnDeath());
+	/** Set on Kindling's owner while an admin has them on another heritage, so that joining keeps it. */
+	private static final AttachmentType<Boolean> SWITCHED_AWAY = AttachmentRegistry.create(HearthAndHeritage.id("switched_away"),
+			builder -> builder.persistent(Codec.BOOL).copyOnDeath());
 
 	private HeritageServer() {
 	}
@@ -55,7 +59,10 @@ public final class HeritageServer {
 	private static void onJoin(ServerPlayer player) {
 		Heritage before = activeHeritage(player);
 		if (Kindling.isOwner(player.getUUID())) {
-			player.setAttached(HERITAGE, Kindling.ID);
+			if (before == null || !player.hasAttached(SWITCHED_AWAY)) {
+				player.removeAttached(SWITCHED_AWAY);
+				player.setAttached(HERITAGE, Kindling.ID);
+			}
 		} else if (before == null || before == Kindling.HERITAGE) {
 			roll(player); // new here, holding a heritage that no longer exists, or not Kindling's owner
 		}
@@ -69,6 +76,23 @@ public final class HeritageServer {
 		} else {
 			player.removeAttached(HERITAGE);
 		}
+	}
+
+	/** Whether the player may hold the heritage at all: Kindling is only its owner's. */
+	static boolean canHold(ServerPlayer player, Heritage heritage) {
+		return heritage != Kindling.HERITAGE || Kindling.isOwner(player.getUUID());
+	}
+
+	/** Gives the player a heritage they {@linkplain #canHold can hold}, for good. For the admin command. */
+	static void switchTo(ServerPlayer player, Heritage heritage) {
+		Heritage before = activeHeritage(player);
+		player.setAttached(HERITAGE, heritage.id());
+		if (Kindling.isOwner(player.getUUID()) && heritage != Kindling.HERITAGE) {
+			player.setAttached(SWITCHED_AWAY, true);
+		} else {
+			player.removeAttached(SWITCHED_AWAY);
+		}
+		afterChange(player, before);
 	}
 
 	private static void afterChange(ServerPlayer player, @Nullable Heritage before) {

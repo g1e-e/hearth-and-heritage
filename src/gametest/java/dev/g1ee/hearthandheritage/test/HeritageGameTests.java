@@ -1,9 +1,11 @@
 package dev.g1ee.hearthandheritage.test;
 
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
+import dev.g1ee.hearthandheritage.ember.Ember;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import dev.g1ee.hearthandheritage.heritage.Heritages;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
+import dev.g1ee.hearthandheritage.worldheart.WorldHeart;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -51,6 +53,85 @@ public final class HeritageGameTests {
 		} finally {
 			remove(helper, player);
 		}
+	}
+
+	/** Runs the command with the server's permissions on the player, who is named by a selector. */
+	private static void switchWithCommand(GameTestHelper helper, ServerPlayer player, String heritage) {
+		var server = helper.getLevel().getServer();
+		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withEntity(player),
+				"hearth_and_heritage heritage " + heritage + " @s");
+	}
+
+	@GameTest
+	public void commandSwitchesKindlingsOwnerAndBack(GameTestHelper helper) {
+		ServerPlayer owner = player(helper);
+		try {
+			Kindling.addOwnerForTest(owner.getUUID());
+			HeritageServer.joinForTest(owner);
+			Kindling.equipped(owner).setItem(0, WorldHeart.ITEM.getDefaultInstance());
+
+			switchWithCommand(helper, owner, "ember");
+			check(helper, HeritageServer.activeHeritage(owner) == Ember.HERITAGE, "got " + HeritageServer.heritage(owner));
+			reload(owner);
+			HeritageServer.joinForTest(owner);
+			check(helper, HeritageServer.activeHeritage(owner) == Ember.HERITAGE, "rejoining gave " + HeritageServer.heritage(owner));
+
+			helper.runAfterDelay(2, () -> {
+				try {
+					check(helper, owner.getInventory().contains(stack -> stack.is(WorldHeart.ITEM)), "the artifact did not go back to the inventory");
+					switchWithCommand(helper, owner, "kindling");
+					HeritageServer.joinForTest(owner);
+					check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "back to " + HeritageServer.heritage(owner));
+					helper.succeed();
+				} finally {
+					remove(helper, owner);
+				}
+			});
+		} catch (RuntimeException e) {
+			remove(helper, owner);
+			throw e;
+		}
+	}
+
+	@GameTest
+	public void commandNeverGivesKindlingToSomeoneElse(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		try {
+			HeritageServer.setHeritageForTest(player, null);
+			switchWithCommand(helper, player, "ember");
+			check(helper, HeritageServer.activeHeritage(player) == Ember.HERITAGE, "the command does not reach the player");
+			switchWithCommand(helper, player, "kindling");
+			check(helper, HeritageServer.activeHeritage(player) == Ember.HERITAGE, "someone else got " + HeritageServer.heritage(player));
+			helper.succeed();
+		} finally {
+			remove(helper, player);
+		}
+	}
+
+	@GameTest
+	public void commandNeedsAnAdmin(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		try {
+			HeritageServer.setHeritageForTest(player, null);
+			var commands = helper.getLevel().getServer().getCommands();
+			commands.performPrefixedCommand(player.createCommandSourceStack(), "hearth_and_heritage heritage ember");
+			check(helper, HeritageServer.heritage(player) == null, "a normal player could use it");
+			helper.getLevel().getServer().getPlayerList().op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.ADMIN), Optional.empty());
+			commands.performPrefixedCommand(player.createCommandSourceStack(), "hearth_and_heritage heritage ember");
+			check(helper, HeritageServer.activeHeritage(player) == Ember.HERITAGE, "an admin could not switch themselves");
+			helper.succeed();
+		} finally {
+			remove(helper, player);
+		}
+	}
+
+	/** Saves the player and loads them again. */
+	private static void reload(ServerPlayer player) {
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, player.registryAccess());
+		player.saveWithoutId(output);
+		CompoundTag saved = output.buildResult();
+		HeritageServer.setHeritageForTest(player, null);
+		player.load(TagValueInput.create(ProblemReporter.DISCARDING, player.registryAccess(), saved));
 	}
 
 	/** Older worlds can have Operator (with the operator's pick) or Artifice saved on players. */

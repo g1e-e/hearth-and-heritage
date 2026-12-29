@@ -6,7 +6,6 @@ import dev.g1ee.hearthandheritage.client.heritage.ClientHeritage;
 import dev.g1ee.hearthandheritage.compat.Compat;
 import dev.g1ee.hearthandheritage.ember.Ember;
 import dev.g1ee.hearthandheritage.ember.EmberServer;
-import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -56,8 +55,8 @@ public final class ClientEmberTest implements FabricClientGameTest {
 				ServerPlayer player = s.getPlayerList().getPlayers().getFirst();
 				player.getInventory().clearContent();
 				player.getInventory().setSelectedSlot(0);
-				HeritageServer.setHeritageForTest(player, Ember.ID);
 			});
+			commands.runCommand("hearth_and_heritage heritage ember @a");
 			world.getClientLevel().waitForChunksRender();
 			context.waitFor(client -> ClientHeritage.active() == Ember.HERITAGE);
 			check(context.computeOnClient(client -> ClientEmber.fuelTicks()) == 0, "ignited without eating");

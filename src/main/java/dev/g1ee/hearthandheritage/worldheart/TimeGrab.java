@@ -6,6 +6,7 @@ import dev.g1ee.hearthandheritage.ability.input.HeldAction;
 import dev.g1ee.hearthandheritage.ability.input.InputBinding;
 import dev.g1ee.hearthandheritage.ability.input.InputButton;
 import dev.g1ee.hearthandheritage.ability.input.InputCondition;
+import dev.g1ee.hearthandheritage.kindling.Kindling;
 import dev.g1ee.hearthandheritage.network.FreezeAimPayload;
 import dev.g1ee.hearthandheritage.network.FreezeBoxPayload;
 import dev.g1ee.hearthandheritage.network.ModNetworking;
@@ -36,7 +37,8 @@ import java.util.UUID;
  * go, and the cube stays where it is while the player aims a copy of it, closer or further with the scroll
  * wheel. Attack swaps everything in the two places and lets time go on. Holding use again makes a new cube
  * instead of the old one, and just clicking it lets go of the cube without a swap. The copy starts right on
- * top of the cube, so attacking at once swaps nothing either. A cube stays when the player picks another artifact, until they come back to it.
+ * top of the cube, so attacking at once swaps nothing either. A cube stays when the player picks another artifact, until they come back to it,
+ * but not when they lose the heritage.
  */
 public final class TimeGrab {
 	/** Edge length right after the press. */
@@ -231,7 +233,8 @@ public final class TimeGrab {
 
 	private static void tick(ServerPlayer player) {
 		Session session = SESSIONS.get(player.getUUID());
-		if (!player.isAlive() || player.isSpectator() || player.level() != session.level || TimeFreeze.isFrozen(player)) {
+		if (!player.isAlive() || player.isSpectator() || player.level() != session.level || TimeFreeze.isFrozen(player)
+				|| !Kindling.isActive(player)) { // switched to another heritage, which could never let go of the cube
 			cancel(player);
 			return;
 		}

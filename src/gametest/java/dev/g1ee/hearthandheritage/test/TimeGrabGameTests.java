@@ -252,6 +252,24 @@ public final class TimeGrabGameTests {
 		return player;
 	}
 
+	/** Another heritage has no way to let go of the cube. */
+	@GameTest
+	public void switchingHeritageLetsGoOfIt(GameTestHelper helper) {
+		ServerPlayer player = wielder(helper);
+		FrozenBoxes boxes = TimeFreeze.boxes(helper.getLevel());
+		AbilityServer.inputForTest(player, 0, InputButton.USE, true, 0);
+		helper.runAfterDelay(10, () -> {
+			AbilityServer.inputForTest(player, 0, InputButton.USE, false, 0);
+			check(helper, boxes.isSettled(player.getUUID()), "the cube did not stay");
+			HeritageServer.setHeritageForTest(player, null);
+			helper.runAfterDelay(2, () -> {
+				check(helper, boxes.get(player.getUUID()) == null, "the cube is stuck");
+				remove(helper, player);
+				helper.succeed();
+			});
+		});
+	}
+
 	@GameTest
 	public void holdingGrowsItAndLettingGoKeepsIt(GameTestHelper helper) {
 		ServerPlayer player = wielder(helper);
