@@ -4,6 +4,7 @@ import dev.g1ee.hearthandheritage.ability.AbilityServer;
 import dev.g1ee.hearthandheritage.ember.Ember;
 import dev.g1ee.hearthandheritage.ember.EmberServer;
 import dev.g1ee.hearthandheritage.ember.FuelEating;
+import dev.g1ee.hearthandheritage.ember.SoulEmber;
 import dev.g1ee.hearthandheritage.heritage.HeritageServer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -12,11 +13,13 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
@@ -296,6 +299,80 @@ public final class EmberGameTests {
 			check(helper, cow.isOnFire(), "the cow is not burning");
 			check(helper, cow.getHealth() <= health - 4.0F, "the cow has " + cow.getHealth() + " of " + health);
 			check(helper, cow.getLastHurtByMob() == player, "nobody is to blame");
+			cow.discard();
+		});
+	}
+
+	// --- Soul Ember -------------------------------------------------------------------------------
+
+	private static ServerPlayer soulEmber(GameTestHelper helper, int fuel) {
+		ServerPlayer player = ember(helper, fuel);
+		SoulEmber.evolveForTest(player);
+		return player;
+	}
+
+	@GameTest(maxTicks = 60)
+	public void evolvesInASoulSandValley(GameTestHelper helper) {
+		helper.setBiome(Biomes.SOUL_SAND_VALLEY);
+		ServerPlayer player = ember(helper, 2000);
+		SoulEmber.setProgressForTest(player, SoulEmber.EVOLVE_TICKS - 10);
+		helper.runAfterDelay(5, () -> check(helper, !Ember.isSoul(player), "evolved too soon"));
+		helper.runAfterDelay(15, () -> {
+			check(helper, Ember.isSoul(player), "did not evolve, at " + SoulEmber.progress(player));
+			int fuel = EmberServer.fuel(player);
+			check(helper, fuel > 3900 && fuel < 4000, "the fuel left was not doubled: " + fuel);
+			eat(player, new ItemStack(Items.COAL));
+			check(helper, EmberServer.fuel(player) == fuel + 3200, "coal gave " + (EmberServer.fuel(player) - fuel));
+			player.hurtServer(helper.getLevel(), player.damageSources().genericKill(), Float.MAX_VALUE);
+			ServerPlayer respawned = helper.getLevel().getServer().getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+			try {
+				check(helper, Ember.isSoul(respawned), "death took the evolution");
+				helper.succeed();
+			} finally {
+				remove(helper, respawned);
+			}
+		});
+	}
+
+	@GameTest(maxTicks = 60)
+	public void evolvingStartsOverOutsideTheValley(GameTestHelper helper) {
+		ServerPlayer player = ember(helper, 2000);
+		SoulEmber.setProgressForTest(player, SoulEmber.EVOLVE_TICKS - 10);
+		helper.runAfterDelay(15, () -> {
+			try {
+				check(helper, !Ember.isSoul(player) && SoulEmber.progress(player) == 0, "kept " + SoulEmber.progress(player));
+				helper.succeed();
+			} finally {
+				remove(helper, player);
+			}
+		});
+	}
+
+	@GameTest(maxTicks = 60)
+	public void evolvingStartsOverWithoutFuel(GameTestHelper helper) {
+		helper.setBiome(Biomes.SOUL_SAND_VALLEY);
+		ServerPlayer player = ember(helper, 5);
+		SoulEmber.setProgressForTest(player, 1000);
+		helper.runAfterDelay(3, () -> check(helper, SoulEmber.progress(player) > 1000, "no progress"));
+		helper.runAfterDelay(15, () -> {
+			try {
+				check(helper, SoulEmber.progress(player) == 0, "kept " + SoulEmber.progress(player));
+				helper.succeed();
+			} finally {
+				remove(helper, player);
+			}
+		});
+	}
+
+	@GameTest(maxTicks = 60)
+	public void soulEmberDoesTwiceTheDamage(GameTestHelper helper) {
+		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, new Vec3(1.5, 1.0, 4.0));
+		cow.setNoGravity(true);
+		cow.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100.0);
+		cow.setHealth(100.0F);
+		breathe(helper, soulEmber(helper, 1000), player -> {
+			check(helper, cow.getHealth() == 92.0F, "two hits left the cow with " + cow.getHealth());
+			check(helper, player.getAttributeValue(Attributes.ATTACK_DAMAGE) == 7.0, "attack damage " + player.getAttributeValue(Attributes.ATTACK_DAMAGE));
 			cow.discard();
 		});
 	}

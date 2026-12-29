@@ -6,6 +6,8 @@
   "heritage.hearth_and_heritage.kindling.evolve": "You have attuned to %s and become %s.",
   "heritage.hearth_and_heritage.kindling.reverted": "Your attunement fades. You are a %s again.",
   "heritage.hearth_and_heritage.ember": "Ember",
+  "heritage.hearth_and_heritage.ember.evolved": "Soul Ember",
+  "heritage.hearth_and_heritage.ember.evolve": "The souls of the valley feed your flame. You have become a %s.",
   "heritage.hearth_and_heritage.none": "—",
   "heritage.hearth_and_heritage.tier": "[Tier %s]",
   "heritage.hearth_and_heritage.tier.ascended": "[Ascended]",

@@ -113,7 +113,7 @@ public final class FireBreath extends HeldAbility {
 			if (ignited && !target.fireImmune()) {
 				target.igniteForSeconds(BURN_SECONDS); // before the damage, so that what it kills drops cooked meat
 			}
-			target.hurtServer(level, source, ignited ? IGNITED_DAMAGE : SPARK_DAMAGE);
+			target.hurtServer(level, source, (ignited ? IGNITED_DAMAGE : SPARK_DAMAGE) * (Ember.isSoul(player) ? SoulEmber.DAMAGE_FACTOR : 1.0F));
 		}
 	}
 
