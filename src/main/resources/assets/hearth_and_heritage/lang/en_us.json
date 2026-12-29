@@ -30,5 +30,5 @@
   "commands.hearth_and_heritage.reload": "Reloaded the Hearth & Heritage config",
   "commands.hearth_and_heritage.heritage.single": "Switched %s to the %s heritage",
   "commands.hearth_and_heritage.heritage.multiple": "Switched %s players to the %s heritage",
-  "commands.hearth_and_heritage.heritage.cannot_hold": "%s can only be held by its owner"
+  "commands.hearth_and_heritage.heritage.protected": "Only %s can change their heritage"
 }

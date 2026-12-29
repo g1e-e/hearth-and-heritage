@@ -5,6 +5,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import dev.g1ee.hearthandheritage.HearthAndHeritage;
 import dev.g1ee.hearthandheritage.config.HearthConfig;
+import dev.g1ee.hearthandheritage.kindling.Kindling;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -15,9 +16,11 @@ import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * The admin commands.
+ * The commands, for admins. Kindling's owner can switch their own heritage without being one, and nobody else can
+ * switch it: no admin, console or command block.
  *
  * <ul>
  *   <li>{@code /hearth_and_heritage reload}: re-reads the config.</li>
@@ -25,8 +28,9 @@ import java.util.List;
  * </ul>
  */
 final class HeritageCommands {
-	private static final DynamicCommandExceptionType CANNOT_HOLD = new DynamicCommandExceptionType(
-			heritage -> Component.translatable("commands.hearth_and_heritage.heritage.cannot_hold", heritage));
+	private static final DynamicCommandExceptionType PROTECTED = new DynamicCommandExceptionType(
+			player -> Component.translatable("commands.hearth_and_heritage.heritage.protected", player));
+	private static final Predicate<CommandSourceStack> ADMIN = Commands.hasPermission(Commands.LEVEL_ADMINS);
 
 	private HeritageCommands() {
 	}
@@ -34,8 +38,8 @@ final class HeritageCommands {
 	static void init() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
 				Commands.literal(HearthAndHeritage.MOD_ID)
-						.requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
-						.then(Commands.literal("reload").executes(context -> {
+						.requires(ADMIN.or(HeritageCommands::isFromOwner))
+						.then(Commands.literal("reload").requires(ADMIN).executes(context -> {
 							HearthConfig.load();
 							context.getSource().sendSuccess(() -> Component.translatable("commands.hearth_and_heritage.reload"), true);
 							return 1;
@@ -49,6 +53,7 @@ final class HeritageCommands {
 			command.then(Commands.literal(commandName(heritage.id()))
 					.executes(context -> switchTo(context.getSource(), heritage, List.of(context.getSource().getPlayerOrException())))
 					.then(Commands.argument("players", EntityArgument.players())
+							.requires(ADMIN)
 							.executes(context -> switchTo(context.getSource(), heritage, EntityArgument.getPlayers(context, "players")))));
 		}
 		return command;
@@ -59,11 +64,27 @@ final class HeritageCommands {
 		return id.getNamespace().equals(HearthAndHeritage.MOD_ID) ? id.getPath() : id.toString();
 	}
 
-	/** Switches the players who can hold the heritage; fails when none of them can. */
+	private static boolean isFromOwner(CommandSourceStack source) {
+		return source.getEntity() instanceof ServerPlayer player && Kindling.isOwner(player.getUUID()) && isFrom(source, player);
+	}
+
+	/**
+	 * Whether the player sent the command themselves. The source's entity does not tell: {@code /execute as} changes it. It
+	 * keeps whoever gets the command's output, and {@code withSource} returns the same object when that is already the player.
+	 */
+	private static boolean isFrom(CommandSourceStack source, ServerPlayer player) {
+		return source.withSource(player.commandSource()) == source;
+	}
+
+	private static boolean maySwitch(CommandSourceStack source, ServerPlayer player) {
+		return !Kindling.isOwner(player.getUUID()) || isFrom(source, player);
+	}
+
+	/** Switches the players the source may switch; fails when there are none. */
 	private static int switchTo(CommandSourceStack source, Heritage heritage, Collection<ServerPlayer> players) throws CommandSyntaxException {
-		List<ServerPlayer> able = players.stream().filter(player -> HeritageServer.canHold(player, heritage)).toList();
+		List<ServerPlayer> able = players.stream().filter(player -> maySwitch(source, player)).toList();
 		if (able.isEmpty()) {
-			throw CANNOT_HOLD.create(heritage.displayName());
+			throw PROTECTED.create(players.iterator().next().getDisplayName());
 		}
 		able.forEach(player -> HeritageServer.switchTo(player, heritage));
 		source.sendSuccess(() -> able.size() == 1

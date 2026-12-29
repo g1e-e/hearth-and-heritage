@@ -79,11 +79,11 @@ public final class KindlingGameTests {
 	}
 
 	@GameTest
-	public void onlyTheOwnerCanHoldIt(GameTestHelper helper) {
+	public void theOwnerAlwaysGetsItAndOthersKeepIt(GameTestHelper helper) {
 		ServerPlayer other = player(helper);
 		HeritageServer.setHeritageForTest(other, Kindling.ID);
 		HeritageServer.joinForTest(other);
-		check(helper, HeritageServer.activeHeritage(other) != Kindling.HERITAGE, "someone else kept Kindling");
+		check(helper, HeritageServer.activeHeritage(other) == Kindling.HERITAGE, "someone else lost their granted Kindling");
 		remove(helper, other);
 
 		ServerPlayer owner = kindling(helper);

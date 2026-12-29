@@ -25,7 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The Kindling heritage, held only by g1ee_. A Kindling equips one artifact and awakens to use its
+ * The Kindling heritage, g1ee_'s own. Others only hold it when it is granted by command. A Kindling equips one artifact and awakens to use its
  * power. Attuning to an artifact turns them into The Hearth: the attuned artifact's power is theirs
  * without the item, and they can equip three more.
  *
@@ -71,6 +71,7 @@ public final class Kindling {
 		clientView = view;
 	}
 
+	/** Whether Kindling is theirs from the start, and only they can change their heritage. */
 	public static boolean isOwner(UUID player) {
 		return OWNER.equals(player) || TEST_OWNERS.contains(player);
 	}

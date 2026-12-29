@@ -55,11 +55,28 @@ public final class HeritageGameTests {
 		}
 	}
 
-	/** Runs the command with the server's permissions on the player, who is named by a selector. */
-	private static void switchWithCommand(GameTestHelper helper, ServerPlayer player, String heritage) {
+	/** What the player gets by typing the command. */
+	private static void type(GameTestHelper helper, ServerPlayer player, String heritage) {
+		helper.getLevel().getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), "hearth_and_heritage heritage " + heritage);
+	}
+
+	/** The server console switching the player. */
+	private static void fromConsole(GameTestHelper helper, ServerPlayer player, String heritage) {
 		var server = helper.getLevel().getServer();
-		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withEntity(player),
-				"hearth_and_heritage heritage " + heritage + " @s");
+		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPosition(player.position()),
+				"hearth_and_heritage heritage " + heritage + " @p");
+	}
+
+	/** An admin who runs the command as the player: with {@code /execute as}, and by naming them. */
+	private static void fromAdmin(GameTestHelper helper, ServerPlayer admin, ServerPlayer player, String heritage) {
+		var commands = helper.getLevel().getServer().getCommands();
+		var asPlayer = admin.createCommandSourceStack().withEntity(player); // what /execute as does
+		commands.performPrefixedCommand(asPlayer, "hearth_and_heritage heritage " + heritage);
+		commands.performPrefixedCommand(asPlayer, "hearth_and_heritage heritage " + heritage + " @s");
+	}
+
+	private static void makeAdmin(GameTestHelper helper, ServerPlayer player) {
+		helper.getLevel().getServer().getPlayerList().op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.ADMIN), Optional.empty());
 	}
 
 	@GameTest
@@ -70,7 +87,7 @@ public final class HeritageGameTests {
 			HeritageServer.joinForTest(owner);
 			Kindling.equipped(owner).setItem(0, WorldHeart.ITEM.getDefaultInstance());
 
-			switchWithCommand(helper, owner, "ember");
+			type(helper, owner, "ember");
 			check(helper, HeritageServer.activeHeritage(owner) == Ember.HERITAGE, "got " + HeritageServer.heritage(owner));
 			reload(owner);
 			HeritageServer.joinForTest(owner);
@@ -79,7 +96,7 @@ public final class HeritageGameTests {
 			helper.runAfterDelay(2, () -> {
 				try {
 					check(helper, owner.getInventory().contains(stack -> stack.is(WorldHeart.ITEM)), "the artifact did not go back to the inventory");
-					switchWithCommand(helper, owner, "kindling");
+					type(helper, owner, "kindling");
 					HeritageServer.joinForTest(owner);
 					check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "back to " + HeritageServer.heritage(owner));
 					helper.succeed();
@@ -94,14 +111,17 @@ public final class HeritageGameTests {
 	}
 
 	@GameTest
-	public void commandNeverGivesKindlingToSomeoneElse(GameTestHelper helper) {
+	public void commandGrantsKindlingToOthersForGood(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		try {
 			HeritageServer.setHeritageForTest(player, null);
-			switchWithCommand(helper, player, "ember");
-			check(helper, HeritageServer.activeHeritage(player) == Ember.HERITAGE, "the command does not reach the player");
-			switchWithCommand(helper, player, "kindling");
-			check(helper, HeritageServer.activeHeritage(player) == Ember.HERITAGE, "someone else got " + HeritageServer.heritage(player));
+			fromConsole(helper, player, "kindling");
+			check(helper, HeritageServer.activeHeritage(player) == Kindling.HERITAGE, "got " + HeritageServer.heritage(player));
+			reload(player);
+			HeritageServer.joinForTest(player);
+			check(helper, HeritageServer.activeHeritage(player) == Kindling.HERITAGE, "rejoining gave " + HeritageServer.heritage(player));
+			fromConsole(helper, player, "ember");
+			check(helper, HeritageServer.activeHeritage(player) == Ember.HERITAGE, "it could not be taken away again");
 			helper.succeed();
 		} finally {
 			remove(helper, player);
@@ -109,19 +129,60 @@ public final class HeritageGameTests {
 	}
 
 	@GameTest
-	public void commandNeedsAnAdmin(GameTestHelper helper) {
+	public void nobodyElseCanSwitchKindlingsOwner(GameTestHelper helper) {
+		ServerPlayer owner = player(helper);
+		ServerPlayer admin = player(helper);
+		try {
+			makeAdmin(helper, admin);
+			HeritageServer.setHeritageForTest(owner, null);
+			fromAdmin(helper, admin, owner, "ember");
+			check(helper, HeritageServer.activeHeritage(owner) == Ember.HERITAGE, "an admin could not switch a normal player");
+			admin.teleportTo(admin.getX(), admin.getY() + 50, admin.getZ()); // so that the other one is the nearest player
+			HeritageServer.setHeritageForTest(owner, null);
+			fromConsole(helper, owner, "ember");
+			check(helper, HeritageServer.activeHeritage(owner) == Ember.HERITAGE, "the console could not switch a normal player");
+
+			Kindling.addOwnerForTest(owner.getUUID());
+			HeritageServer.setHeritageForTest(owner, Kindling.ID);
+			fromAdmin(helper, admin, owner, "ember");
+			check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "an admin switched the owner");
+			fromConsole(helper, owner, "ember");
+			check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "the console switched the owner");
+
+			makeAdmin(helper, owner);
+			fromAdmin(helper, admin, owner, "ember");
+			check(helper, HeritageServer.activeHeritage(owner) == Kindling.HERITAGE, "an admin switched the owner, who is an admin too");
+			helper.succeed();
+		} finally {
+			remove(helper, owner);
+			remove(helper, admin);
+		}
+	}
+
+	@GameTest
+	public void commandNeedsAnAdminUnlessItIsTheOwner(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
+		ServerPlayer owner = player(helper);
 		try {
 			HeritageServer.setHeritageForTest(player, null);
-			var commands = helper.getLevel().getServer().getCommands();
-			commands.performPrefixedCommand(player.createCommandSourceStack(), "hearth_and_heritage heritage ember");
+			type(helper, player, "ember");
 			check(helper, HeritageServer.heritage(player) == null, "a normal player could use it");
-			helper.getLevel().getServer().getPlayerList().op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.ADMIN), Optional.empty());
-			commands.performPrefixedCommand(player.createCommandSourceStack(), "hearth_and_heritage heritage ember");
+			makeAdmin(helper, player);
+			type(helper, player, "ember");
 			check(helper, HeritageServer.activeHeritage(player) == Ember.HERITAGE, "an admin could not switch themselves");
+
+			Kindling.addOwnerForTest(owner.getUUID());
+			HeritageServer.joinForTest(owner);
+			HeritageServer.setHeritageForTest(player, Kindling.ID);
+			type(helper, owner, "ember @a");
+			check(helper, HeritageServer.activeHeritage(player) == Kindling.HERITAGE, "the owner switched someone else without being an admin");
+			var root = helper.getLevel().getServer().getCommands().getDispatcher().getRoot().getChild("hearth_and_heritage");
+			check(helper, root.canUse(owner.createCommandSourceStack()), "the owner does not see the command");
+			check(helper, !root.getChild("reload").canUse(owner.createCommandSourceStack()), "the owner can reload the config without being an admin");
 			helper.succeed();
 		} finally {
 			remove(helper, player);
+			remove(helper, owner);
 		}
 	}
 

@@ -10,8 +10,8 @@ eventually, its own ability on the ability key.
 ## What is in it
 
 - **Heritages.** Each player holds at most one, shown on the heritage panel in the inventory. **Kindling** is
-  unique and only ever g1ee_'s (see below). Everyone else rolls from the basic pool on first join. **Ember** is
-  the only heritage in it so far, so everyone else is an Ember. An admin can switch anyone's heritage (see Commands).
+  g1ee_'s own (see below), and others only get it when an admin grants it. Everyone else rolls from the basic pool on first join. **Ember** is
+  the only heritage in it so far, so everyone else is an Ember. Heritages can be switched with a command (see Commands).
 - **Abilities.** One ability key (G by default). A heritage's ability is one of:
   - **Instant**: the key runs it once, then it cools down.
   - **Held**: it runs for as long as the key is held; a tap runs it for a moment.
@@ -93,11 +93,11 @@ eventually, its own ability on the ability key.
 
 ## Commands
 
-Both need admin permission, or cheats in singleplayer.
+These need admin permission, or cheats in singleplayer.
 
 - `/hearth_and_heritage heritage <heritage> [players]` switches players to a heritage, yourself if you name nobody:
-  `/hearth_and_heritage heritage ember`. It lasts through dying and rejoining. Kindling still only works for g1ee_, who
-  gets back to it with `/hearth_and_heritage heritage kindling`. Equipped artifacts go back to the inventory; attunement
+  `/hearth_and_heritage heritage ember`. It lasts through dying and rejoining. Only g1ee_ can
+  change g1ee_'s heritage: not an admin, the console or a command block. g1ee_ needs no admin permission for that. Equipped artifacts go back to the inventory; attunement
   and an Ember's fuel wait until the player switches back.
 - `/hearth_and_heritage reload` re-reads the config.
 
