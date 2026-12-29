@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "dev.g1ee.hearthandheritage.test.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"IntegratedServerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

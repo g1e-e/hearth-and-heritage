@@ -21,13 +21,18 @@ jobs:
       - name: GameTests
         run: ./gradlew runGameTest
       - name: Client GameTests with Create Fly
+        timeout-minutes: 12
         run: xvfb-run -a ./gradlew runClientGameTest -PwithCreate
         env:
           # Create's renderer asks for this much, and Mesa's software renderer can crash when it has to make do with less.
           MESA_GL_VERSION_OVERRIDE: "4.6"
           MESA_GLSL_VERSION_OVERRIDE: "460"
       - name: Client GameTests
+        timeout-minutes: 12
         run: xvfb-run -a ./gradlew runClientGameTest
+      - name: Show where a stuck client waits
+        if: failure()
+        run: for pid in $(pgrep -f KnotClient); do jstack -l "$pid" || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
