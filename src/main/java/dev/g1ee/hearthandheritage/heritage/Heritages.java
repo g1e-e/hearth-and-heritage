@@ -9,6 +9,8 @@ import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +57,11 @@ public final class Heritages {
 
 	public static void setClientView(Function<Player, @Nullable Heritage> view) {
 		clientView = view;
+	}
+
+	/** Every heritage, in the order they were registered. */
+	public static Collection<Heritage> all() {
+		return Collections.unmodifiableCollection(BY_ID.values());
 	}
 
 	public static List<Heritage> basicPool() {
