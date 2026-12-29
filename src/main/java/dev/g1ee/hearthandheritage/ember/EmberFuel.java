@@ -21,6 +21,11 @@ record EmberFuel(int ticks, int full) {
 		return new EmberFuel(sum, sum);
 	}
 
+	/** The same fuel lasting that many times as long. */
+	EmberFuel times(int factor) {
+		return new EmberFuel((int) Math.min(Integer.MAX_VALUE, (long) ticks * factor), (int) Math.min(Integer.MAX_VALUE, (long) full * factor));
+	}
+
 	EmberFuel burn(int burned) {
 		return burned >= ticks ? NONE : new EmberFuel(ticks - burned, full);
 	}

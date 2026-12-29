@@ -19,7 +19,7 @@ final class FlameStream {
 	private FlameStream() {
 	}
 
-	static void spawn(Minecraft minecraft, ClientLevel level, Player player, boolean ignited) {
+	static void spawn(Minecraft minecraft, ClientLevel level, Player player, boolean ignited, boolean soul) {
 		RandomSource random = level.getRandom();
 		Vec3 look = player.getLookAngle();
 		Vec3 mouth = player.getEyePosition().add(look.scale(0.35)).add(player.getUpVector(1.0F).scale(-0.2));
@@ -36,7 +36,7 @@ final class FlameStream {
 			Vec3 speed = to.scale(1.0 / TRAVEL).add(moving);
 			Vec3 at = mouth.add(speed.scale(random.nextDouble())); // or they would come in rows, one per tick
 			float size = ignited ? 0.35F + 0.35F * random.nextFloat() : 0.15F + 0.15F * random.nextFloat();
-			minecraft.particleEngine.add(new FirePuff(level, at, speed, LIFETIME - 2 + random.nextInt(4), size, random));
+			minecraft.particleEngine.add(new FirePuff(level, at, speed, LIFETIME - 2 + random.nextInt(4), size, soul, random));
 		}
 		if (ignited && random.nextInt(3) == 0) {
 			Vec3 end = mouth.add(way);

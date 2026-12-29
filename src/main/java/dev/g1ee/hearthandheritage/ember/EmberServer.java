@@ -36,6 +36,9 @@ public final class EmberServer {
 			// So that landing after a higher jump does not hurt sooner.
 			Attributes.SAFE_FALL_DISTANCE, new AttributeModifier(Ember.ID, 1.0, AttributeModifier.Operation.ADD_VALUE));
 
+	/** On top of that for a Soul Ember, which makes the damage as strong as level II. */
+	private static final AttributeModifier SOUL_DAMAGE = new AttributeModifier(HearthAndHeritage.id("soul_ember"), 3.0, AttributeModifier.Operation.ADD_VALUE);
+
 	private EmberServer() {
 	}
 
@@ -56,11 +59,16 @@ public final class EmberServer {
 
 	static void addFuel(ServerPlayer player, int ticks) {
 		boolean wasIgnited = fuel(player) > 0;
-		set(player, player.getAttachedOrElse(FUEL, EmberFuel.NONE).plus(ticks));
+		set(player, player.getAttachedOrElse(FUEL, EmberFuel.NONE).plus(new EmberFuel(ticks, ticks).times(Ember.isSoul(player) ? SoulEmber.FUEL_FACTOR : 1).ticks()));
 		if (!wasIgnited) {
 			player.level().playSound(null, player.blockPosition(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.6F, 1.2F);
 		}
 		sync(player);
+	}
+
+	/** Makes the fuel that is left last that many times as long. */
+	static void stretchFuel(ServerPlayer player, int factor) {
+		set(player, player.getAttachedOrElse(FUEL, EmberFuel.NONE).times(factor));
 	}
 
 	private static void set(ServerPlayer player, EmberFuel fuel) {
@@ -74,29 +82,36 @@ public final class EmberServer {
 			player.getFoodData().setFoodLevel(FoodConstants.MAX_FOOD);
 			player.getFoodData().setSaturation(FoodConstants.MAX_SATURATION);
 			ignited = fuel(player) > 0;
+			boolean soulNews = ignited && SoulEmber.tick(player);
 			if (!ignited) {
+				SoulEmber.reset(player);
 				player.level().playSound(null, player.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.4F, 1.4F);
 				sync(player);
-			} else if (player.tickCount % SYNC_INTERVAL == 0) {
+			} else if (soulNews || player.tickCount % SYNC_INTERVAL == 0) {
 				sync(player);
 			}
+		} else if (!ignited && SoulEmber.reset(player)) { // switched to another heritage
+			sync(player);
 		}
 		boolean buffed = ignited;
-		BUFF.forEach((attribute, modifier) -> {
-			AttributeInstance instance = player.getAttribute(attribute);
-			if (instance != null && instance.hasModifier(modifier.id()) != buffed) {
-				if (buffed) {
-					instance.addTransientModifier(modifier);
-				} else {
-					instance.removeModifier(modifier.id());
-				}
+		BUFF.forEach((attribute, modifier) -> modify(player, attribute, modifier, buffed));
+		modify(player, Attributes.ATTACK_DAMAGE, SOUL_DAMAGE, buffed && Ember.isSoul(player));
+	}
+
+	private static void modify(ServerPlayer player, Holder<Attribute> attribute, AttributeModifier modifier, boolean on) {
+		AttributeInstance instance = player.getAttribute(attribute);
+		if (instance != null && instance.hasModifier(modifier.id()) != on) {
+			if (on) {
+				instance.addTransientModifier(modifier);
+			} else {
+				instance.removeModifier(modifier.id());
 			}
-		});
+		}
 	}
 
 	private static void sync(ServerPlayer player) {
 		EmberFuel fuel = player.getAttachedOrElse(FUEL, EmberFuel.NONE);
-		ModNetworking.send(player, new EmberFuelPayload(fuel.ticks(), fuel.full()));
+		ModNetworking.send(player, new EmberFuelPayload(fuel.ticks(), fuel.full(), SoulEmber.progress(player)));
 	}
 
 	/** Replaces the player's fuel. */

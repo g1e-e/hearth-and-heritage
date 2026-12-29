@@ -2,8 +2,10 @@ package dev.g1ee.hearthandheritage.client.heritage;
 
 import dev.g1ee.hearthandheritage.ability.Abilities;
 import dev.g1ee.hearthandheritage.ability.Ability;
+import dev.g1ee.hearthandheritage.client.ember.ClientEmber;
 import dev.g1ee.hearthandheritage.client.gui.HeritagePanelHost;
 import dev.g1ee.hearthandheritage.client.kindling.ClientKindling;
+import dev.g1ee.hearthandheritage.ember.Ember;
 import dev.g1ee.hearthandheritage.heritage.Heritage;
 import dev.g1ee.hearthandheritage.heritage.Heritages;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
@@ -59,7 +61,8 @@ public final class ClientHeritage {
 		if (heritage == Kindling.HERITAGE) {
 			return new HeritageHudData(Kindling.displayName(ClientKindling.isHearth()), null, null, ClientKindling.buttons(), true);
 		}
-		return new HeritageHudData(heritage.displayName(), null, abilityLine(heritage), List.of(), false);
+		Component name = heritage == Ember.HERITAGE ? Ember.displayName(ClientEmber.isSoul()) : heritage.displayName();
+		return new HeritageHudData(name, null, abilityLine(heritage), List.of(), false);
 	}
 
 	/** The heritage's ability name, shown under its tier, or null when it has none. */

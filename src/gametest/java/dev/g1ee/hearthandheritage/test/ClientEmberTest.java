@@ -3,13 +3,17 @@ package dev.g1ee.hearthandheritage.test;
 import dev.g1ee.hearthandheritage.client.ability.ClientAbilities;
 import dev.g1ee.hearthandheritage.client.ember.ClientEmber;
 import dev.g1ee.hearthandheritage.client.heritage.ClientHeritage;
+import dev.g1ee.hearthandheritage.client.heritage.ClientHeritageHud;
 import dev.g1ee.hearthandheritage.compat.Compat;
 import dev.g1ee.hearthandheritage.ember.Ember;
 import dev.g1ee.hearthandheritage.ember.EmberServer;
+import dev.g1ee.hearthandheritage.ember.SoulEmber;
 import dev.g1ee.hearthandheritage.kindling.Kindling;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -21,7 +25,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.Objects;
 import java.util.function.Function;
 
-/** An Ember with real keys: the gauge, eating fuel, not eating what is being placed, and the stream. */
+/** An Ember with real keys: the gauge, eating fuel, not eating what is being placed, the stream, and evolving. */
 public final class ClientEmberTest implements FabricClientGameTest {
 	private static void check(boolean condition, String message) {
 		if (!condition) {
@@ -136,6 +140,33 @@ public final class ClientEmberTest implements FabricClientGameTest {
 				check(lit.contains("lit_blaze_burner"), "the empty blaze burner became " + lit);
 			}
 			check(!server(world, p -> p.level().getBlockState(new BlockPos(0, -59, 4)).is(Blocks.FIRE)), "left a fire");
+
+			// Evolving: the gauge fills up with blue, then everything is.
+			commands.runCommand("fillbiome -16 -64 -16 16 -40 16 soul_sand_valley");
+			commands.runCommand("setblock 0 -59 5 air");
+			world.getServer().runOnServer(s -> {
+				ServerPlayer player = s.getPlayerList().getPlayers().getFirst();
+				EmberServer.setFuelForTest(player, 5000);
+				SoulEmber.setProgressForTest(player, SoulEmber.EVOLVE_TICKS / 2);
+			});
+			context.waitTicks(105); // the client hears of it now and then
+			check(!context.computeOnClient(client -> ClientEmber.isSoul()), "evolved too soon");
+			context.takeScreenshot("ember_evolving");
+			world.getServer().runOnServer(s -> SoulEmber.setProgressForTest(s.getPlayerList().getPlayers().getFirst(), SoulEmber.EVOLVE_TICKS - 5));
+			context.waitFor(client -> ClientEmber.isSoul() && Ember.isSoul(client.player));
+			context.waitTicks(3);
+			context.takeScreenshot("ember_evolved");
+			context.waitTicks(40);
+			context.getInput().holdKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
+			context.waitTicks(20);
+			context.takeScreenshot("ember_soul_stream");
+			context.getInput().releaseKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
+			context.runOnClient(client -> ClientHeritageHud.setPanelOpen(true));
+			context.setScreen(() -> new InventoryScreen(Objects.requireNonNull(Minecraft.getInstance().player)));
+			context.waitTicks(3);
+			context.takeScreenshot("ember_soul_panel");
+			context.runOnClient(client -> ClientHeritageHud.setPanelOpen(false));
+			context.setScreen(() -> null);
 		}
 	}
 }

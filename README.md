@@ -40,6 +40,13 @@ eventually, its own ability on the ability key.
     enough. It leaves no loose fire behind.
   - Furnaces, smokers, blast furnaces and Create's blaze burners burn for as long as the Ember still does at that moment.
     This does not cost the Ember fuel.
+- **Soul Ember.** Staying ignited in a soul sand valley for 2 minutes and 40 seconds in one go evolves an Ember. Leaving the
+  biome, running out of fuel or dying starts it over; the gauge turns blue from the bottom as it goes. A Soul Ember
+  stays one, also after dying or a while as another heritage.
+  - Fuel lasts twice as long, including what was still burning.
+  - Fire Breath does twice the damage: a heart twice a second with the spark, two while ignited. Hits do 6 more
+    damage (3 hearts) while ignited.
+  - The flame and the gauge are blue.
 
 ### Kindling and The Hearth
 
