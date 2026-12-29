@@ -6,6 +6,7 @@ import dev.g1ee.hearthandheritage.client.heritage.ClientHeritage;
 import dev.g1ee.hearthandheritage.compat.Compat;
 import dev.g1ee.hearthandheritage.ember.Ember;
 import dev.g1ee.hearthandheritage.ember.EmberServer;
+import dev.g1ee.hearthandheritage.kindling.Kindling;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -56,7 +57,9 @@ public final class ClientEmberTest implements FabricClientGameTest {
 				player.getInventory().clearContent();
 				player.getInventory().setSelectedSlot(0);
 			});
-			commands.runCommand("hearth_and_heritage heritage ember @a");
+			// As g1ee_ does it: Kindling's owner types the command.
+			world.getServer().runOnServer(s -> Kindling.addOwnerForTest(s.getPlayerList().getPlayers().getFirst().getUUID()));
+			context.runOnClient(client -> client.player.connection.sendCommand("hearth_and_heritage heritage ember"));
 			world.getClientLevel().waitForChunksRender();
 			context.waitFor(client -> ClientHeritage.active() == Ember.HERITAGE);
 			check(context.computeOnClient(client -> ClientEmber.fuelTicks()) == 0, "ignited without eating");
