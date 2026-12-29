@@ -46,6 +46,8 @@ public final class ClientAbilities {
 	public static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(HearthAndHeritage.id("hearth_and_heritage"));
 
 	private static @Nullable KeyMapping abilityKey;
+	/** The server was told that the ability key is down, and not yet that it was let go. */
+	private static boolean abilityKeyHeld;
 	private static @Nullable AwakeningAbility awakening;
 	private static int selected;
 	/** The last selected slot that is not the separate one, counted without it. */
@@ -129,6 +131,7 @@ public final class ClientAbilities {
 	}
 
 	private static void reset() {
+		abilityKeyHeld = false;
 		awakening = null;
 		selected = 0;
 		barSlot = 0;
@@ -142,8 +145,13 @@ public final class ClientAbilities {
 		KeyMapping key = abilityKey;
 		while (key != null && key.consumeClick()) {
 			if (minecraft.player != null) {
-				ClientNet.send(AbilityButtonPayload.INSTANCE);
+				ClientNet.send(new AbilityButtonPayload(true));
+				abilityKeyHeld = true;
 			}
+		}
+		if (abilityKeyHeld && (key == null || !key.isDown())) {
+			abilityKeyHeld = false;
+			ClientNet.send(new AbilityButtonPayload(false));
 		}
 		for (int i = 0; i < skillCooldowns.length; i++) {
 			if (skillCooldowns[i] > 0) {

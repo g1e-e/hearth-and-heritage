@@ -24,6 +24,7 @@ public final class ClientHeritage {
 	}
 
 	public static void init() {
+		Heritages.setClientView(player -> player == Minecraft.getInstance().player ? active() : null);
 		ClientPlayNetworking.registerGlobalReceiver(HeritageSyncPayload.TYPE, (payload, context) -> apply(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			last = null;

@@ -5,16 +5,17 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An ability a heritage puts on the ability button. There are three kinds:
+ * An ability a heritage puts on the ability button. There are four kinds:
  * <ul>
  *   <li>{@link InstantAbility}: pressing the button runs it once.</li>
+ *   <li>{@link HeldAbility}: runs for as long as the button is held.</li>
  *   <li>{@link StackingAbility}: pressing adds a stack of a buff, up to a maximum.</li>
  *   <li>{@link AwakeningAbility}: pressing toggles an awakening that grants its own skills, picked on
  *       the vertical hotbar and fired with clicks.</li>
  * </ul>
  * Register abilities with {@link Abilities#register}, which gives them their id.
  */
-public abstract sealed class Ability permits InstantAbility, StackingAbility, AwakeningAbility {
+public abstract sealed class Ability permits InstantAbility, HeldAbility, StackingAbility, AwakeningAbility {
 	private final int cooldownTicks;
 	private @Nullable Identifier id;
 
@@ -25,7 +26,7 @@ public abstract sealed class Ability permits InstantAbility, StackingAbility, Aw
 		this.cooldownTicks = cooldownTicks;
 	}
 
-	/** Ticks before the button works again (for an awakening: counted from when it ends). */
+	/** Ticks before the button works again (for an awakening or a held ability: counted from when it ends). */
 	public int cooldownTicks() {
 		return cooldownTicks;
 	}

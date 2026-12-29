@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * A player's ability state on the server. Cooldowns and stacks are saved with the player (as game
- * times, so they keep running while offline); the awakening and any held click are not saved, so a
+ * times, so they keep running while offline); the awakening, a held ability and any held click are not saved, so a
  * relog always starts outside the awakening.
  */
 public final class AbilityState {
@@ -29,6 +29,12 @@ public final class AbilityState {
 	long awakenedAt;
 	int selected;
 	@Nullable HeldInput held;
+
+	/** The held ability that is running. */
+	@Nullable HeldAbility holding;
+	int holdingTicks;
+	/** The button was let go, and it only runs on until its shortest time is over. */
+	boolean holdReleased;
 
 	public AbilityState() {
 		this(Map.of(), Map.of());

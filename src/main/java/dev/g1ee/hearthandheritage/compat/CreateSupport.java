@@ -9,6 +9,7 @@ import com.zurrtum.create.api.behaviour.movement.MovementBehaviour;
 import com.zurrtum.create.api.connectivity.ConnectivityHandler;
 import com.zurrtum.create.api.contraption.storage.fluid.MountedFluidStorage;
 import com.zurrtum.create.api.contraption.storage.item.MountedItemStorage;
+import com.zurrtum.create.content.processing.burner.BlazeBurnerBlockEntity;
 import com.zurrtum.create.content.contraptions.AbstractContraptionEntity;
 import com.zurrtum.create.content.contraptions.Contraption;
 import com.zurrtum.create.content.contraptions.ControlledContraptionEntity;
@@ -37,6 +38,7 @@ import com.zurrtum.create.content.trains.track.TrackBlockEntity;
 import com.zurrtum.create.content.trains.track.TrackPropagator;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import com.zurrtum.create.infrastructure.packet.s2c.RemoveTrainPacket;
+import dev.g1ee.hearthandheritage.mixin.create.BlazeBurnerBlockEntityAccessor;
 import dev.g1ee.hearthandheritage.mixin.create.CarriageContraptionAccessor;
 import dev.g1ee.hearthandheritage.mixin.create.ContraptionAccessor;
 import dev.g1ee.hearthandheritage.mixin.create.ControlledContraptionEntityAccessor;
@@ -670,5 +672,20 @@ public final class CreateSupport implements FreezeSupport {
 			case null, default -> {
 			}
 		}
+	}
+
+	/** Blaze burners. One burning on a blaze cake keeps its hotter flame. */
+	static boolean burnFor(BlockEntity entity, int ticks) {
+		if (!(entity instanceof BlazeBurnerBlockEntity burner)) {
+			return false;
+		}
+		if (!burner.isCreative() && burner.getActiveFuel() != BlazeBurnerBlockEntity.FuelType.SPECIAL && burner.getRemainingBurnTime() < ticks) {
+			BlazeBurnerBlockEntityAccessor access = (BlazeBurnerBlockEntityAccessor) burner;
+			access.setActiveFuel(BlazeBurnerBlockEntity.FuelType.NORMAL);
+			access.setRemainingBurnTime(ticks);
+			burner.updateBlockState();
+			burner.setChanged();
+		}
+		return true;
 	}
 }

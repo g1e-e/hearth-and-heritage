@@ -5,6 +5,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +43,11 @@ public final class Compat {
 		if (CREATE && contraption != null) {
 			CreateSupport.forgetOnClient(contraption, blocks);
 		}
+	}
+
+	/** Lights a block of another mod that burns fuel, for at least this many ticks. Returns whether it is one. */
+	public static boolean burnFor(BlockEntity entity, int ticks) {
+		return CREATE && CreateSupport.burnFor(entity, ticks);
 	}
 
 	/** A place to look for entities: the world itself, or the inside of a Sable structure. */

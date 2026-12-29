@@ -19,19 +19,20 @@ import static dev.g1ee.hearthandheritage.test.TestHelpers.check;
 import static dev.g1ee.hearthandheritage.test.TestHelpers.player;
 import static dev.g1ee.hearthandheritage.test.TestHelpers.remove;
 
-/** Heritage assignment: the empty basic pool, operators, and worlds that still have a removed heritage saved. */
+/** Heritage assignment: the basic pool, operators, and worlds that still have a removed heritage saved. */
 public final class HeritageGameTests {
 	private static void op(GameTestHelper helper, ServerPlayer player) {
 		helper.getLevel().getServer().getPlayerList().op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
 	}
 
 	@GameTest
-	public void firstJoinWithEmptyPoolGivesNothing(GameTestHelper helper) {
+	public void firstJoinRollsFromTheBasicPool(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		try {
+			HeritageServer.setHeritageForTest(player, null);
 			HeritageServer.joinForTest(player);
-			check(helper, Heritages.basicPool().isEmpty(), "basic pool is not empty");
-			check(helper, HeritageServer.heritage(player) == null, "got a heritage from an empty pool");
+			check(helper, Heritages.basicPool().contains(HeritageServer.activeHeritage(player)), "got " + HeritageServer.heritage(player));
+			check(helper, !Heritages.basicPool().contains(Kindling.HERITAGE), "Kindling can be rolled");
 			helper.succeed();
 		} finally {
 			remove(helper, player);
@@ -43,8 +44,9 @@ public final class HeritageGameTests {
 		ServerPlayer player = player(helper);
 		try {
 			op(helper, player);
+			HeritageServer.setHeritageForTest(player, null);
 			HeritageServer.joinForTest(player);
-			check(helper, HeritageServer.heritage(player) == null, "being op gave " + HeritageServer.heritage(player));
+			check(helper, Heritages.basicPool().contains(HeritageServer.activeHeritage(player)), "being op gave " + HeritageServer.heritage(player));
 			helper.succeed();
 		} finally {
 			remove(helper, player);
@@ -68,7 +70,7 @@ public final class HeritageGameTests {
 		try {
 			op(helper, other);
 			HeritageServer.joinForTest(other);
-			check(helper, HeritageServer.heritage(other) == null, "kept " + HeritageServer.heritage(other));
+			check(helper, Heritages.basicPool().contains(HeritageServer.activeHeritage(other)), "kept " + HeritageServer.heritage(other));
 			op(helper, owner);
 			Kindling.addOwnerForTest(owner.getUUID());
 			HeritageServer.joinForTest(owner);

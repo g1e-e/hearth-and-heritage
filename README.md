@@ -10,16 +10,36 @@ eventually, its own ability on the ability key.
 ## What is in it
 
 - **Heritages.** Each player holds at most one, shown on the heritage panel in the inventory. **Kindling** is
-  unique and only ever g1ee_'s (see below). Everyone else rolls from the basic pool on first join, which is
-  empty for now.
+  unique and only ever g1ee_'s (see below). Everyone else rolls from the basic pool on first join. **Ember** is
+  the only heritage in it so far, so everyone else is an Ember.
 - **Abilities.** One ability key (G by default). A heritage's ability is one of:
   - **Instant**: the key runs it once, then it cools down.
+  - **Held**: it runs for as long as the key is held; a tap runs it for a moment.
   - **Stacking**: the key adds a stack of a buff, up to a maximum; stacks decay over time.
   - **Awakening**: the key toggles it. While awakened a vertical hotbar on the right edge shows one
     slot per skill, the scroll wheel or number keys pick the slot, and clicks combined with movement (crouching,
     midair, holding jump and so on) fire the selected skill. Skills can fire on tap, repeat while
     held, or charge and fire on release. A click that the selected skill has no binding for still
     does its normal thing.
+
+### Ember
+
+- **Fire Breath.** Hold the ability key to breathe a stream of fire. With only the spark it reaches 3 blocks, does
+  half a heart twice a second and lights nothing. It does not work under water.
+- **Eating fuel.** Hold right click to eat anything a furnace can burn, other mods' fuel included. A block is placed as
+  usual when looking at one, and eaten when looking away. An item with a right click of its own keeps it (a bow
+  with arrows shoots); a fishing rod or wooden spear is eaten while crouching.
+- **Flame gauge.** On the right side of the screen. It shows a spark, or how much longer the fuel burns. Each item burns as
+  long as in a furnace, and more of them add up without a limit. Breathing fire uses it up twice as fast. Dying puts it out.
+- **Ignited** (while there is fuel):
+  - Hunger and saturation stay full.
+  - Mining is 20% faster, hits do 3 more damage (1.5 hearts) and jumps are about half a block higher. These are
+    attributes, not potion effects.
+  - The breath reaches 6 blocks, does a heart twice a second and sets what it hits on fire.
+  - It lights every block that flint and steel or a fire charge can light, also from other mods. Breathing through a portal frame is
+    enough. It leaves no loose fire behind.
+  - Furnaces, smokers, blast furnaces and Create's blaze burners burn for as long as the Ember still does at that moment.
+    This does not cost the Ember fuel.
 
 ### Kindling and The Hearth
 
@@ -78,6 +98,8 @@ Reload it in game with `/hearth_and_heritage reload` (admin permission).
 ```java
 // An ability (register on both sides, during mod initialization):
 Abilities.register(id("dash"), new InstantAbility(40, player -> { /* ... */ return true; }));
+
+// One that runs while the key is held extends HeldAbility: start, tick and stop. See FireBreath.
 
 // A heritage that uses it:
 Heritages.registerBasic(new Heritage(id("windborn"), Optional.of(id("dash"))));
