@@ -24,6 +24,9 @@ public final class Compat {
 	public static final boolean CREATE = FabricLoader.getInstance().getModContainer("create")
 			.flatMap(mod -> mod.findPath("com/zurrtum/create/Create.class")).isPresent();
 	public static final boolean SABLE = FabricLoader.getInstance().isModLoaded("sable");
+	/** These two only change how the world is drawn. */
+	public static final boolean SODIUM = FabricLoader.getInstance().isModLoaded("sodium");
+	public static final boolean IRIS = FabricLoader.getInstance().isModLoaded("iris");
 
 	private Compat() {
 	}

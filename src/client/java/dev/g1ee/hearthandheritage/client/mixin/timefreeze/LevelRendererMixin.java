@@ -2,6 +2,7 @@ package dev.g1ee.hearthandheritage.client.mixin.timefreeze;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.g1ee.hearthandheritage.client.timefreeze.BoxOutlines;
 import dev.g1ee.hearthandheritage.client.timefreeze.ClientFreeze;
 import dev.g1ee.hearthandheritage.client.timefreeze.FrozenTextures;
@@ -12,8 +13,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.entity.Entity;
+import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -49,8 +52,9 @@ abstract class LevelRendererMixin {
 	}
 
 	@Inject(method = "renderLevel", at = @At("RETURN"))
-	private void hearthAndHeritage$drewLevel(CallbackInfo ci) {
+	private void hearthAndHeritage$drewLevel(CallbackInfo ci, @Local(argsOnly = true) CameraRenderState camera, @Local(argsOnly = true) Matrix4fc view) {
 		FrozenTextures.drawingLevel(false);
+		BoxOutlines.drawLater(camera, view);
 	}
 
 	@WrapMethod(method = "extractEntity")
