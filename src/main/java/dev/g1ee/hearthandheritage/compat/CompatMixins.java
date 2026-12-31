@@ -17,6 +17,12 @@ public final class CompatMixins implements IMixinConfigPlugin {
 		if (mixinPackage.endsWith(".sable")) {
 			return !Compat.SABLE ? List.of() : client ? List.of("ClientSubLevelMixin") : List.of("ServerSubLevelMixin", "SubLevelContainerMixin", "SubLevelPhysicsSystemMixin");
 		}
+		if (mixinPackage.endsWith(".sodium")) {
+			return Compat.SODIUM ? List.of("GlProgramMixin", "GlShaderMixin", "ShaderChunkRendererMixin") : List.of();
+		}
+		if (mixinPackage.endsWith(".iris")) {
+			return Compat.SODIUM && Compat.IRIS ? List.of("SodiumProgramsMixin") : List.of();
+		}
 		if (!Compat.CREATE) {
 			return List.of();
 		}

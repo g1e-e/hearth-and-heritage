@@ -18,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -46,12 +47,19 @@ public final class ClientTimeGrabTest implements FabricClientGameTest {
 	}
 
 	static int differentPixels(Path first, Path second) {
+		return differentPixels(first, second, 0);
+	}
+
+	/** Those in which red, green or blue differ by more than this. */
+	static int differentPixels(Path first, Path second, int tolerance) {
 		try (NativeImage one = NativeImage.read(Files.newInputStream(first)); NativeImage other = NativeImage.read(Files.newInputStream(second))) {
 			int different = 0;
 			// The middle of the picture, which is all inside the cube.
 			for (int x = one.getWidth() * 3 / 10; x < one.getWidth() * 7 / 10; x++) {
 				for (int y = one.getHeight() * 3 / 10; y < one.getHeight() * 7 / 10; y++) {
-					if (one.getPixel(x, y) != other.getPixel(x, y)) {
+					int a = one.getPixel(x, y);
+					int b = other.getPixel(x, y);
+					if (Math.abs(ARGB.red(a) - ARGB.red(b)) > tolerance || Math.abs(ARGB.green(a) - ARGB.green(b)) > tolerance || Math.abs(ARGB.blue(a) - ARGB.blue(b)) > tolerance) {
 						different++;
 					}
 				}

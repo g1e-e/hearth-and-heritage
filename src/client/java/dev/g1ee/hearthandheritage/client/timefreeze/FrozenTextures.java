@@ -113,6 +113,12 @@ public final class FrozenTextures {
 		return COPIES.computeIfAbsent(view.texture(), FrozenTextures::copy).view;
 	}
 
+	/** The same, but only if there is one already, for when it cannot be made any more. */
+	static @Nullable GpuTextureView existingCopy(GpuTextureView view) {
+		Copy copy = COPIES.get(view.texture());
+		return copy == null ? null : copy.view;
+	}
+
 	private static Copy copy(GpuTexture texture) {
 		GpuTexture copy = RenderSystem.getDevice().createTexture(() -> "Frozen " + texture.getLabel(), GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
 				texture.getFormat(), texture.getWidth(0), texture.getHeight(0), 1, texture.getMipLevels());
