@@ -17,7 +17,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.llamalad7.mixinextras.sugar.Local;
 
-@Mixin(ChunkSectionsToRender.class)
+/** Applied early: Sodium draws the terrain itself and cancels the rest, but Create still needs the copies. */
+@Mixin(value = ChunkSectionsToRender.class, priority = 900)
 abstract class ChunkSectionsToRenderMixin {
 	@Shadow
 	@Final
