@@ -75,6 +75,12 @@ dependencies {
 	gametestCompileOnly("dev.ryanhcode.sable:sable-common-1.21.1:${project.sable_version}") {
 		transitive = false
 	}
+	gametestCompileOnly "maven.modrinth:iris:${project.iris_version}"
+	// -PwithShaders tests it with Iris, Sodium and a small shader pack that draws shadows.
+	if (project.hasProperty('withShaders')) {
+		gametestRuntimeOnly "maven.modrinth:iris:${project.iris_version}"
+		gametestRuntimeOnly "maven.modrinth:sodium:${project.sodium_version}"
+	}
 	// -PsableJar=/path/to/sable.jar tests it on physics structures. No Sable for this Minecraft version is published.
 	if (project.hasProperty('sableJar')) {
 		gametestRuntimeOnly files(project.property('sableJar'))
@@ -87,6 +93,18 @@ processResources {
 
 	filesMatching("fabric.mod.json") {
 		expand "version": version
+	}
+}
+
+// Sodium does not allow the way the other client tests take screenshots, so with shaders only that test runs.
+processGametestResources {
+	def withShaders = project.hasProperty('withShaders')
+	inputs.property "withShaders", withShaders
+
+	filesMatching("fabric.mod.json") {
+		if (withShaders) {
+			filter { line -> line =~ /test\.Client(?!Compat)/ ? '' : line }
+		}
 	}
 }
 

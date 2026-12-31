@@ -27,6 +27,12 @@ jobs:
           # Create's renderer asks for this much, and Mesa's software renderer can crash when it has to make do with less.
           MESA_GL_VERSION_OVERRIDE: "4.6"
           MESA_GLSL_VERSION_OVERRIDE: "460"
+      - name: Client GameTest with Iris and Sodium
+        timeout-minutes: 12
+        run: xvfb-run -a ./gradlew runClientGameTest -PwithShaders
+        env:
+          MESA_GL_VERSION_OVERRIDE: "4.6"
+          MESA_GLSL_VERSION_OVERRIDE: "460"
       - name: Client GameTests
         timeout-minutes: 12
         run: xvfb-run -a ./gradlew runClientGameTest

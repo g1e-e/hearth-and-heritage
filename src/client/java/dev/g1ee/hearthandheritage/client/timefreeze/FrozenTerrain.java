@@ -63,8 +63,11 @@ public final class FrozenTerrain {
 				.withUniform("FrozenBoxes", UniformType.UNIFORM_BUFFER);
 	}
 
-	/** Before a render pass starts, because the texture cannot be copied during one. */
-	public static void prepare(GpuTextureView atlas) {
+	/** Before a render pass starts, because the texture cannot be copied during one. Without a texture when Iris draws shadows. */
+	public static void prepare(@Nullable GpuTextureView atlas) {
+		if (atlas == null) {
+			return;
+		}
 		List<ClientFreeze.Shown> shown = ClientFreeze.shown();
 		if (shown.isEmpty()) {
 			if (atlasCopy != null) {
