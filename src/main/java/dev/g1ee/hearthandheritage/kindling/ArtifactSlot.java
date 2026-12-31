@@ -8,6 +8,9 @@ import net.minecraft.world.item.ItemStack;
 /**
  * An artifact slot in the player's own inventory menu, so vanilla handles clicking, dragging, hotkeys
  * and shift-clicking it. The client places it in the inventory window, above the offhand slot.
+ *
+ * <p>It looks the player's artifacts up every time instead of using {@link #container}: after a respawn or
+ * a dimension change, Fabric gives the new client player the old one's artifacts once its slots already exist.
  */
 public final class ArtifactSlot extends Slot {
 	private final Player player;
@@ -44,6 +47,27 @@ public final class ArtifactSlot extends Slot {
 	@Override
 	public boolean isActive() {
 		return isUnlocked();
+	}
+
+	@Override
+	public ItemStack getItem() {
+		return Kindling.equipped(player).getItem(getContainerSlot());
+	}
+
+	@Override
+	public void set(ItemStack stack) {
+		Kindling.equipped(player).setItem(getContainerSlot(), stack);
+		setChanged();
+	}
+
+	@Override
+	public void setChanged() {
+		Kindling.equipped(player).setChanged();
+	}
+
+	@Override
+	public ItemStack remove(int amount) {
+		return Kindling.equipped(player).removeItem(getContainerSlot(), amount);
 	}
 
 	@Override
