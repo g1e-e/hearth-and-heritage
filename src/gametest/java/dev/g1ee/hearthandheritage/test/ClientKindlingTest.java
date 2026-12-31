@@ -14,15 +14,18 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -85,6 +88,41 @@ public final class ClientKindlingTest implements FabricClientGameTest {
 		return context.computeOnClient(client -> ArtifactSlot.firstIndex(client.player.inventoryMenu)) + slot;
 	}
 
+	/** Dying makes a new client player too: the artifact is gone, and equipping it again works like before. */
+	private static void dieAndEquipAgain(ClientGameTestContext context, TestSingleplayerContext world) {
+		world.getServer().runOnServer(server -> player(server).kill(player(server).level()));
+		context.waitForScreen(DeathScreen.class);
+		context.runOnClient(client -> client.player.respawn());
+		context.waitFor(client -> client.screen == null && client.player != null && client.player.isAlive());
+		context.waitTicks(10);
+		check(context.computeOnClient(client -> Kindling.equipped(client.player).isEmpty()
+				&& client.player.inventoryMenu.getSlot(ArtifactSlot.firstIndex(client.player.inventoryMenu)).getItem().isEmpty()), "the client still shows the dropped artifact");
+		world.getServer().runOnServer(server -> {
+			ServerPlayer player = player(server);
+			player.level().getEntities(EntityTypeTest.forClass(ItemEntity.class), item -> true).forEach(ItemEntity::discard);
+			player.getInventory().clearContent();
+			player.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
+			player.getInventory().setItem(1, new ItemStack(Items.ECHO_SHARD));
+			player.getInventory().setItem(2, new ItemStack(Items.HEART_OF_THE_SEA));
+			player.getInventory().setItem(3, new ItemStack(Items.NETHER_STAR));
+			TestContent.log(player).clear();
+		});
+		context.waitTicks(5);
+		openInventory(context);
+		clickSlot(context, InventoryMenu.USE_ROW_SLOT_START + 1);
+		clickSlot(context, artifactSlot(context, 0));
+		context.takeScreenshot("kindling_equipped_after_death");
+		context.setScreen(() -> null);
+		check(world.getServer().computeOnServer(server -> Kindling.equipped(player(server)).getItem(0).is(Items.ECHO_SHARD)), "after dying, equipping did not reach the server");
+		check(context.computeOnClient(client -> Kindling.equipped(client.player).getItem(0).is(Items.ECHO_SHARD)), "after dying, equipping was not seen by the side hotbar");
+		context.getInput().pressKey(Objects.requireNonNull(ClientAbilities.abilityKey()));
+		context.waitFor(client -> ClientAbilities.awakening() != null);
+		context.takeScreenshot("kindling_awakened_after_death");
+		context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitTicks(3);
+		check(world.getServer().computeOnServer(server -> TestContent.log(player(server)).contains("shard")), "after dying, a click did not reach the artifact");
+	}
+
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
@@ -126,6 +164,8 @@ public final class ClientKindlingTest implements FabricClientGameTest {
 			context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 			context.waitTicks(3);
 			check(world.getServer().computeOnServer(server -> TestContent.log(player(server)).contains("shard")), "a click did not reach the artifact");
+
+			dieAndEquipAgain(context, world);
 
 			// Evolve while awakened.
 			world.getServer().runOnServer(server -> KindlingServer.addProgressForTest(player(server), TestContent.shard, KindlingServer.requiredTicks(TestContent.shard)));
@@ -175,6 +215,12 @@ public final class ClientKindlingTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			check(context.computeOnClient(client -> Kindling.equipped(client.player).getItem(2).is(Items.NETHER_STAR) && Kindling.isHearth(client.player)),
 					"changing dimension emptied the slots on the client");
+			openInventory(context);
+			clickSlot(context, artifactSlot(context, 2));
+			check(context.computeOnClient(client -> Kindling.equipped(client.player).getItem(2).isEmpty()), "after changing dimension, unequipping was not seen by the side hotbar");
+			clickSlot(context, artifactSlot(context, 2));
+			check(context.computeOnClient(client -> Kindling.equipped(client.player).getItem(2).is(Items.NETHER_STAR)), "after changing dimension, equipping was not seen by the side hotbar");
+			context.setScreen(() -> null);
 
 			// The creative inventory must not show or break on the extra slots.
 			world.getServer().runOnServer(server -> player(server).setGameMode(GameType.CREATIVE));
